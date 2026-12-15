@@ -32,8 +32,8 @@ TeamPulse follows a clean, modular three-tier architecture with an integrated AI
 
 ### FastAPI Backend (`backend/`)
 - Entry point for all client requests (`/api/v1/...`).
-- Enforces authentication, CSRF validation, RBAC (`admin`, `manager`, `player`), and team-level ownership before any business logic or database read/write occurs.
-- Isolates persistence behind repository classes so local tests can run against mocks or DynamoDB Local while production targets AWS DynamoDB via `DYNAMODB_ENDPOINT_URL`.
+- Enforces authentication, CSRF validation, 4-role RBAC (`admin`, `manager`, `coach`, `player`), sliding-window rate limiting, and team-level ownership before any business logic or database read/write occurs.
+- Isolates persistence behind abstract repository classes (`repositories/base.py`), using local SQLite (`backend/data/teampulse.db`) in Phases 3–6 prior to the Phase 7 AWS DynamoDB cutover.
 
 ### Google ADK Agent & Tools (`backend/app/agents/`)
 - Orchestrated by FastAPI endpoints (`/api/v1/ai/...`), never exposed directly to the client.

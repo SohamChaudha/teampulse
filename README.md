@@ -2,7 +2,7 @@
 
 TeamPulse is a full-stack, AI-powered team management application built for cricket clubs, college teams, and sports academies. It helps managers and coaches manage player rosters, track batting/bowling/fielding statistics, schedule matches and results, monitor training attendance, and generate personalized AI performance analyses and training plans using **Google ADK + Gemini**.
 
-> **Status**: Phase 1 (Project structure, architecture, database design, API specification, and environment foundation).
+> **Status**: Phase 3 (FastAPI backend, cookie JWT + CSRF auth, 4-role RBAC, team & player management with local SQLite persistence, and React frontend integration).
 
 ---
 
@@ -137,15 +137,23 @@ npm ci
 
 ---
 
-## Running & Testing Locally (Phase 1)
+## Running & Testing Locally (Phase 3)
 
-### Backend Health Check & Tests
+### 1. Provision Initial Admin / Manager (Manual CLI Step)
+
+After copying `.env.example` to `.env` and setting a strong `JWT_SECRET_KEY` (at least 32 characters), provision your first Admin or Manager from inside `backend/` with `.venv` activated:
+
+```bash
+python -m app.scripts.bootstrap_admin --email admin@example.com --name "Club Admin" --role admin
+```
+
+### 2. Backend Tests & Dev Server
 
 With `backend/.venv` activated inside `backend/`:
 
 ```bash
 # Run automated tests
-pytest
+pytest -v
 
 # Start FastAPI dev server (http://localhost:8000)
 uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
@@ -153,11 +161,14 @@ uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 
 Verify `http://localhost:8000/health` returns `{"status": "ok", ...}` and OpenAPI docs load at `http://localhost:8000/docs`.
 
-### Frontend Dev Server & Build
+### 3. Frontend Tests, Dev Server & Build
 
 Inside `frontend/`:
 
 ```bash
+# Run automated Vitest suite
+npm test
+
 # Start Vite dev server (http://localhost:5173)
 npm run dev
 

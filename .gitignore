@@ -58,8 +58,11 @@ pnpm-debug.log*
 .eslintcache
 
 # Local Database / Docker / Temp Data
+backend/data/
 dynamodb_local/
 *.db
+*.db-wal
+*.db-shm
 *.sqlite
 *.sqlite3
 *.log

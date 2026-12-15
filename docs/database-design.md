@@ -16,7 +16,7 @@ Stores user accounts, atomic email-uniqueness locks, and refresh-token revocatio
 
 - **Primary Key**: `PK = pk` (String)
   - User profile item: `pk = "USER#<user_id>"`
-    - Attributes: `user_id`, `email` (lowercase), `full_name`, `password_hash` (Argon2id), `role` (`admin` | `manager` | `player`), `team_ids` (List[String]), `player_id` (Optional String), `is_active` (Bool), `created_at`, `updated_at`
+    - Attributes: `user_id`, `email` (lowercase), `full_name`, `password_hash` (Argon2id), `role` (`admin` | `manager` | `coach` | `player`), `team_ids` (List[String]), `player_id` (Optional String), `is_active` (Bool), `created_at`, `updated_at`
   - Email uniqueness lock item: `pk = "EMAIL#<normalized_email>"`
     - Attributes: `user_id`, `created_at`
   - Refresh session item: `pk = "REFRESH#<jti>"`
@@ -36,7 +36,7 @@ Stores cricket teams/squads.
 - **GSIs**:
   - `manager-index` (`PK = manager_user_id`, `SK = created_at`)
   - `sport-index` (`PK = sport_type`, `SK = created_at`)
-- **Attributes**: `team_id`, `name`, `club_or_academy`, `sport_type` (`"cricket"`), `age_group_or_division`, `manager_user_id`, `season`, `created_at`, `updated_at`
+- **Attributes**: `team_id`, `name`, `club_or_academy`, `sport_type` (`"cricket"`), `age_group_or_division`, `manager_user_id`, `coach_user_ids` (List[String]), `season`, `created_at`, `updated_at`
 - **Queries & Ownership**:
   - Get team & verify ownership: `GetItem(team_id)` -> verify `manager_user_id == current_user.user_id` or `role == "admin"`.
   - Manager's teams: `Query(manager-index, manager_user_id)`.

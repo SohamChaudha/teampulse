@@ -5,7 +5,7 @@ Base prefix for application endpoints: `/api/v1`
 ## Security Rules
 - **Authentication**: `HttpOnly`, `SameSite=Lax`, `Secure` (in HTTPS production) cookies (`access_token`, `refresh_token`). Never store tokens in `localStorage`.
 - **CSRF**: All state-changing requests (`POST`, `PUT`, `PATCH`, `DELETE`) require header `X-CSRF-Token` matching the `csrf_token` cookie.
-- **Authorization**: Every team/player/match/training/AI route verifies both role (`admin`, `manager`, `player`) and team ownership/membership.
+- **Authorization**: Every team/player/match/training/AI route verifies both role (`admin`, `manager`, `coach`, `player`) and team ownership/membership.
 
 ---
 
@@ -17,8 +17,8 @@ Base prefix for application endpoints: `/api/v1`
 ## 2. Authentication (`/api/v1/auth`)
 | Method | Endpoint | Purpose | Allowed Roles |
 | :--- | :--- | :--- | :--- |
-| `POST` | `/api/v1/auth/register` | Register user (atomic email uniqueness + Argon2id hash) | Public (admin-gated for elevated roles) |
-| `POST` | `/api/v1/auth/login` | Authenticate user; set `access_token`, `refresh_token`, and `csrf_token` cookies | Public |
+| `POST` | `/api/v1/auth/register` | Register user (atomic email uniqueness + Argon2id hash; defaults to `player`) | Public + Rate Limit |
+| `POST` | `/api/v1/auth/login` | Authenticate user; return `{ user }` and set `access_token`, `refresh_token`, and `csrf_token` cookies | Public + Brute-Force Limit |
 | `POST` | `/api/v1/auth/refresh` | Validate & rotate refresh cookie; issue new `access_token` + `csrf_token` | Refresh Cookie + CSRF |
 | `POST` | `/api/v1/auth/logout` | Revoke refresh `jti` and clear auth/CSRF cookies | Authenticated + CSRF |
 | `GET` | `/api/v1/auth/me` | Return current user profile, role, and `team_ids` | Authenticated |
@@ -35,10 +35,10 @@ Base prefix for application endpoints: `/api/v1`
 | Method | Endpoint | Purpose | Allowed Roles |
 | :--- | :--- | :--- | :--- |
 | `POST` | `/api/v1/teams/{team_id}/players` | Add player to team roster | Team `manager`, `admin` |
-| `GET` | `/api/v1/teams/{team_id}/players` | List/filter squad players | Team Member, `admin` |
+| `GET` | `/api/v1/teams/{team_id}/players` | List/search/filter/paginate active squad players (`{ items, total, limit, offset }`) | Team Member, `admin` |
 | `GET` | `/api/v1/players/{player_id}` | Get player profile | Team Member, `admin` |
-| `PUT` | `/api/v1/players/{player_id}` | Update player profile/status | Team `manager`, `admin` |
-| `DELETE` | `/api/v1/players/{player_id}` | Archive/remove player | Team `manager`, `admin` |
+| `PUT` | `/api/v1/players/{player_id}` | Update player profile (`manager`/`admin`) or availability `status` only (`coach`) | Team `manager`, `coach` (status), `admin` |
+| `DELETE` | `/api/v1/players/{player_id}` | Soft-archive player (`is_archived=True`, `status="inactive"`) | Team `manager`, `admin` |
 
 ## 5. Matches
 | Method | Endpoint | Purpose | Allowed Roles |

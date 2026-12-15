@@ -1,0 +1,21 @@
+# TeamPulse – Phase 3 Progress Tracker
+
+- **Completed Tasks**:
+  - Step 1: Configuration (`config.py`, `.env.example`, `.gitignore`, `requirements.txt`) and core security/logging/rate-limiting modules.
+  - Step 2: Domain models (`models/domain.py`) and SQLite repository layer (`repositories/*`).
+  - Step 3: Pydantic v2 schemas (`schemas/*`), business services (`services/*`), FastAPI dependencies (`dependencies/*`), and CLI bootstrap (`scripts/bootstrap_admin.py`).
+  - Step 4: API v1 routers (`auth`, `teams`, `players`) and `main.py` integration.
+  - Step 5: Backend Pytest suite (`16 passed`), `pip check` (`No broken requirements found`), and `pip-audit --local` (`No known vulnerabilities found`).
+  - Step 6: Frontend regression (`npm test` + `npm run build`).
+  - Step 7: Updated `README.md`, `docs/api-specification.md`, `docs/architecture.md`, and `docs/database-design.md`.
+- **Partially Completed Tasks**:
+  - None (implementation complete; manual developer local environment setup & live browser verification remain).
+- **Pending Tasks (Manual Developer Actions)**:
+  - Copy `.env.example` to `.env` and configure a random `JWT_SECRET_KEY` (`>= 32` chars).
+  - Run `python -m app.scripts.bootstrap_admin` inside `backend/.venv` to provision the first Admin user.
+  - Start `uvicorn` and `npm run dev` for manual browser testing, then review and approve Git commit/push.
+- **Test Results**:
+  - Backend: `16 passed` (`pytest -v`), `pip check` clean, `pip-audit --local` found 0 vulnerabilities.
+  - Frontend: `8 test files, 19 tests passed` (`npm test`) and `vite build` succeeded (`npm run build`).
+- **Exact Next Task**:
+  - Manual `.env` configuration, Admin bootstrap, and browser verification before Phase 4.

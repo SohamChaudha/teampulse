@@ -49,7 +49,7 @@ export default function StatisticsPage() {
         </div>
       </div>
 
-      {loading ? (
+      {loading || (!leaderboard && !error) ? (
         <LoadingSpinner label="Loading team leaderboards..." />
       ) : error ? (
         <ErrorBanner error={error} onRetry={loadLeaderboard} pendingPhase="Phase 4" pendingFeature="Team statistics" />
