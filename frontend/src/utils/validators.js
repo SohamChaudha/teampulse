@@ -57,11 +57,26 @@ export function validateMatchForm(values) {
   if (!values.venue || values.venue.trim().length < 2) {
     errors.venue = 'Venue is required.';
   }
-  if (!values.match_date) {
-    errors.match_date = 'Match date & time is required.';
+  if (!values.start_time) {
+    errors.start_time = 'Start date & time is required.';
+  }
+  if (!values.end_time) {
+    errors.end_time = 'End date & time is required.';
+  }
+  if (values.start_time && values.end_time && new Date(values.start_time) >= new Date(values.end_time)) {
+    errors.end_time = 'End time must be after start time.';
   }
   if (!values.format) {
     errors.format = 'Select a cricket format.';
+  }
+  if (values.format === 'Custom') {
+    const overs = Number(values.custom_overs);
+    if (!Number.isInteger(overs) || overs < 1 || overs > 100) {
+      errors.custom_overs = 'Custom overs must be between 1 and 100.';
+    }
+  }
+  if (values.status === 'completed' && !values.result_type) {
+    errors.result_type = 'Result type is required when completing a match.';
   }
   return errors;
 }
@@ -71,11 +86,17 @@ export function validateTrainingSessionForm(values) {
   if (!values.title || values.title.trim().length < 2) {
     errors.title = 'Session title is required.';
   }
-  if (!values.session_date) {
-    errors.session_date = 'Session date & time is required.';
+  if (!values.start_time) {
+    errors.start_time = 'Start date & time is required.';
   }
-  if (!values.location || values.location.trim().length < 2) {
-    errors.location = 'Location is required.';
+  if (!values.end_time) {
+    errors.end_time = 'End date & time is required.';
+  }
+  if (values.start_time && values.end_time && new Date(values.start_time) >= new Date(values.end_time)) {
+    errors.end_time = 'End time must be after start time.';
+  }
+  if (!values.venue || values.venue.trim().length < 2) {
+    errors.venue = 'Venue is required.';
   }
   return errors;
 }

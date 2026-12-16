@@ -12,13 +12,14 @@ import TrainingPage from '../pages/TrainingPage.jsx';
 import { mockAttendance, mockPlayers, mockSessions, mockTeam, mockUsers } from './fixtures/mockData.js';
 
 describe('TrainingPage', () => {
-  it('renders sessions, marks attendance, and keeps Edit Session disabled as a future gap', async () => {
+  it('renders sessions, allows editing session, and marks attendance', async () => {
     vi.spyOn(authApi, 'getCurrentUser').mockResolvedValue(mockUsers.coach);
     vi.spyOn(teamsApi, 'listTeams').mockResolvedValue([mockTeam]);
     vi.spyOn(trainingApi, 'listTrainingSessions').mockResolvedValue(mockSessions);
     vi.spyOn(playersApi, 'listTeamPlayers').mockResolvedValue(mockPlayers);
     vi.spyOn(trainingApi, 'getSessionAttendance').mockResolvedValue(mockAttendance);
-    const markSpy = vi.spyOn(trainingApi, 'markSessionAttendance').mockResolvedValue({});
+    const markSpy = vi.spyOn(trainingApi, 'markSessionAttendance').mockResolvedValue([]);
+    const updateSpy = vi.spyOn(trainingApi, 'updateTrainingSession').mockResolvedValue(mockSessions[0]);
 
     const user = userEvent.setup();
     render(
@@ -32,7 +33,12 @@ describe('TrainingPage', () => {
     );
 
     expect(await screen.findByText('Powerplay Batting Nets')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /edit session \(pending api\)/i })).toBeDisabled();
+    const editBtn = screen.getByRole('button', { name: /edit session/i });
+    expect(editBtn).toBeEnabled();
+
+    await user.click(editBtn);
+    await user.click(screen.getByRole('button', { name: /save session/i }));
+    await waitFor(() => expect(updateSpy).toHaveBeenCalled());
 
     await user.selectOptions(screen.getByLabelText(/attendance for rohan verma/i), 'absent');
     await user.click(screen.getByRole('button', { name: /save attendance/i }));

@@ -41,6 +41,7 @@ describe('Navigation and Role Guards', () => {
     vi.spyOn(matchesApi, 'listTeamMatches').mockResolvedValue([]);
     vi.spyOn(trainingApi, 'listTrainingSessions').mockResolvedValue([]);
     vi.spyOn(statsApi, 'getTeamLeaderboard').mockResolvedValue({ batting: [], bowling: [] });
+    vi.spyOn(statsApi, 'getTeamAnalytics').mockResolvedValue(null);
 
     vi.spyOn(authApi, 'getCurrentUser').mockResolvedValue(mockUsers.coach);
     renderAppAt('/teams');

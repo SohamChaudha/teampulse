@@ -6,6 +6,7 @@ import {
   getSessionAttendance,
   listTrainingSessions,
   markSessionAttendance,
+  updateTrainingSession,
 } from '../api/trainingApi.js';
 import AttendanceRoster from '../components/training/AttendanceRoster.jsx';
 import TrainingSessionModal from '../components/training/TrainingSessionModal.jsx';
@@ -20,6 +21,12 @@ import { useTeam } from '../hooks/useTeam.js';
 import { formatDateTime } from '../utils/formatters.js';
 import { canManageTraining } from '../utils/permissions.js';
 
+const SESSION_BADGE = {
+  scheduled: 'info',
+  completed: 'success',
+  cancelled: 'danger',
+};
+
 export default function TrainingPage() {
   const { user } = useAuth();
   const { activeTeamId, activeTeam } = useTeam();
@@ -32,6 +39,7 @@ export default function TrainingPage() {
   const [error, setError] = useState(null);
   const [attendanceError, setAttendanceError] = useState(null);
   const [modalOpen, setModalOpen] = useState(false);
+  const [editingSession, setEditingSession] = useState(null);
 
   const allowManage = canManageTraining(user);
 
@@ -80,8 +88,12 @@ export default function TrainingPage() {
       .finally(() => setAttendanceLoading(false));
   }, [selectedSession?.session_id]);
 
-  const handleCreateSession = async (payload) => {
-    await createTrainingSession(activeTeamId, payload);
+  const handleSaveSession = async (payload) => {
+    if (editingSession) {
+      await updateTrainingSession(editingSession.session_id, payload);
+    } else {
+      await createTrainingSession(activeTeamId, payload);
+    }
     await loadTrainingData();
   };
 
@@ -103,7 +115,12 @@ export default function TrainingPage() {
           <p className="page-subtitle">{activeTeam?.name} training schedule and squad attendance</p>
         </div>
         {allowManage && (
-          <Button onClick={() => setModalOpen(true)}>
+          <Button
+            onClick={() => {
+              setEditingSession(null);
+              setModalOpen(true);
+            }}
+          >
             <Plus size={16} /> Schedule Session
           </Button>
         )}
@@ -112,7 +129,7 @@ export default function TrainingPage() {
       {loading ? (
         <LoadingSpinner label="Loading training sessions..." />
       ) : error ? (
-        <ErrorBanner error={error} onRetry={loadTrainingData} pendingPhase="Phase 4/5" pendingFeature="Training sessions" />
+        <ErrorBanner error={error} onRetry={loadTrainingData} pendingPhase="Phase 4" pendingFeature="Training sessions" />
       ) : (
         <div className="grid-2col">
           <Card title="Training Sessions">
@@ -134,23 +151,28 @@ export default function TrainingPage() {
                     >
                       <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
                         <strong>{s.title}</strong>
-                        <Badge variant="info">{s.focus_area}</Badge>
+                        <div className="row-wrap">
+                          <Badge variant="info">{s.training_type}</Badge>
+                          <Badge variant={SESSION_BADGE[s.status] || 'neutral'}>{s.status}</Badge>
+                        </div>
                       </div>
                       <div style={{ fontSize: '0.85rem', color: 'var(--color-text-muted)', margin: '6px 0' }}>
-                        {s.location} • {formatDateTime(s.session_date)}
+                        {s.venue} • {formatDateTime(s.start_time)}
                       </div>
                       <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
                         <Button variant="secondary" size="sm" onClick={() => setSelectedSession(s)}>
                           {isSelected ? 'Viewing Attendance' : 'View Attendance'}
                         </Button>
-                        {allowManage && (
+                        {allowManage && s.status === 'scheduled' && (
                           <Button
                             variant="secondary"
                             size="sm"
-                            disabled
-                            title="Session editing awaits a future training session update endpoint (documented Phase 1 API gap)"
+                            onClick={() => {
+                              setEditingSession(s);
+                              setModalOpen(true);
+                            }}
                           >
-                            Edit Session (Pending API)
+                            Edit Session
                           </Button>
                         )}
                       </div>
@@ -169,7 +191,7 @@ export default function TrainingPage() {
             ) : attendanceLoading ? (
               <LoadingSpinner label="Loading attendance..." />
             ) : attendanceError ? (
-              <ErrorBanner error={attendanceError} pendingPhase="Phase 4/5" pendingFeature="Session attendance" />
+              <ErrorBanner error={attendanceError} pendingPhase="Phase 4" pendingFeature="Session attendance" />
             ) : (
               <AttendanceRoster
                 session={selectedSession}
@@ -185,8 +207,9 @@ export default function TrainingPage() {
 
       <TrainingSessionModal
         isOpen={modalOpen}
+        initialSession={editingSession}
         onClose={() => setModalOpen(false)}
-        onSubmit={handleCreateSession}
+        onSubmit={handleSaveSession}
       />
     </div>
   );

@@ -31,6 +31,95 @@ class PlayerStatus(StrEnum):
     INACTIVE = "inactive"
 
 
+class MatchFormat(StrEnum):
+    """Supported cricket match formats."""
+
+    T10 = "T10"
+    T20 = "T20"
+    ODI = "ODI"
+    TEST = "Test"
+    CUSTOM = "Custom"
+
+
+class MatchStatus(StrEnum):
+    """Cricket match lifecycle states."""
+
+    SCHEDULED = "scheduled"
+    IN_PROGRESS = "in_progress"
+    COMPLETED = "completed"
+    CANCELLED = "cancelled"
+    POSTPONED = "postponed"
+
+
+class ResultType(StrEnum):
+    """Match outcome classifications."""
+
+    WIN = "win"
+    LOSS = "loss"
+    DRAW = "draw"
+    TIE = "tie"
+    NO_RESULT = "no_result"
+
+
+class BattingStatus(StrEnum):
+    """Player batting participation states."""
+
+    NOT_BATTED = "not_batted"
+    BATTED = "batted"
+    DNB = "dnb"
+    ABSENT_HURT = "absent_hurt"
+
+
+class DismissalStatus(StrEnum):
+    """Cricket dismissal types."""
+
+    NOT_OUT = "not_out"
+    BOWLED = "bowled"
+    CAUGHT = "caught"
+    LBW = "lbw"
+    RUN_OUT = "run_out"
+    STUMPED = "stumped"
+    HIT_WICKET = "hit_wicket"
+    RETIRED_HURT = "retired_hurt"
+    RETIRED_OUT = "retired_out"
+    OTHER = "other"
+
+
+class BowlingStatus(StrEnum):
+    """Player bowling participation states."""
+
+    DID_NOT_BOWL = "did_not_bowl"
+    BOWLED = "bowled"
+
+
+class TrainingType(StrEnum):
+    """Supported cricket training session types."""
+
+    BATTING = "batting"
+    BOWLING = "bowling"
+    FIELDING = "fielding"
+    FITNESS = "fitness"
+    WICKETKEEPING = "wicketkeeping"
+    GENERAL_PRACTICE = "general_practice"
+
+
+class SessionStatus(StrEnum):
+    """Training session lifecycle states."""
+
+    SCHEDULED = "scheduled"
+    COMPLETED = "completed"
+    CANCELLED = "cancelled"
+
+
+class AttendanceStatus(StrEnum):
+    """Training attendance states."""
+
+    PRESENT = "present"
+    ABSENT = "absent"
+    EXCUSED = "excused"
+    NOT_RECORDED = "not_recorded"
+
+
 def default_career_summary() -> dict[str, int | float]:
     """Return initialized cricket career statistics summary."""
     return {
@@ -109,4 +198,102 @@ class PlayerRecord:
     is_archived: bool = False
     archived_at: str | None = None
     created_at: str = ""
+    updated_at: str = ""
+
+
+@dataclass
+class MatchRecord:
+    """Domain representation of a cricket match."""
+
+    match_id: str
+    team_id: str
+    opponent_name: str
+    format: MatchFormat
+    venue: str
+    start_time: str
+    end_time: str
+    opponent_team_id: str | None = None
+    sport_type: str = "cricket"
+    custom_overs: int | None = None
+    status: MatchStatus = MatchStatus.SCHEDULED
+    result_type: ResultType | None = None
+    team_score: int | None = None
+    team_wickets: int | None = None
+    team_balls: int | None = None
+    opponent_score: int | None = None
+    opponent_wickets: int | None = None
+    opponent_balls: int | None = None
+    winning_margin: str | None = None
+    notes: str | None = None
+    created_at: str = ""
+    updated_at: str = ""
+
+
+@dataclass
+class MatchSquadRecord:
+    """Domain representation of a player selected for a match squad."""
+
+    match_id: str
+    player_id: str
+    is_playing_xi: bool = True
+    selection_role: str | None = None
+    created_at: str = ""
+
+
+@dataclass
+class MatchPerformanceRecord:
+    """Combined batting, bowling, and fielding performance for one player innings."""
+
+    performance_id: str
+    match_id: str
+    player_id: str
+    team_id: str
+    innings_number: int = 1
+    batting_status: BattingStatus = BattingStatus.NOT_BATTED
+    runs_scored: int = 0
+    balls_faced: int = 0
+    fours: int = 0
+    sixes: int = 0
+    dismissal_status: DismissalStatus | None = None
+    bowling_status: BowlingStatus = BowlingStatus.DID_NOT_BOWL
+    legal_deliveries: int = 0
+    runs_conceded: int = 0
+    wickets_taken: int = 0
+    maidens: int = 0
+    catches: int = 0
+    run_outs: int = 0
+    stumpings: int = 0
+    created_at: str = ""
+    updated_at: str = ""
+
+
+@dataclass
+class TrainingSessionRecord:
+    """Domain representation of a cricket training session."""
+
+    session_id: str
+    team_id: str
+    title: str
+    training_type: TrainingType
+    venue: str
+    start_time: str
+    end_time: str
+    coach_user_id: str | None = None
+    status: SessionStatus = SessionStatus.SCHEDULED
+    description: str | None = None
+    created_at: str = ""
+    updated_at: str = ""
+
+
+@dataclass
+class TrainingAttendanceRecord:
+    """Scheduled participation and post-session attendance for a training session."""
+
+    session_id: str
+    player_id: str
+    team_id: str
+    is_scheduled: bool = True
+    status: AttendanceStatus = AttendanceStatus.NOT_RECORDED
+    remarks: str | None = None
+    marked_by: str | None = None
     updated_at: str = ""

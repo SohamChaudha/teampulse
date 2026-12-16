@@ -10,25 +10,23 @@ import DataTable from '../components/ui/DataTable.jsx';
 import ErrorBanner from '../components/ui/ErrorBanner.jsx';
 import LoadingSpinner from '../components/ui/LoadingSpinner.jsx';
 import StatCard from '../components/ui/StatCard.jsx';
-import {
-  computeAttendanceRate,
-  formatBattingAverage,
-  formatDate,
-  formatEconomy,
-  formatStrikeRate,
-} from '../utils/formatters.js';
+import { formatDate, formatMetric } from '../utils/formatters.js';
 
 export default function PlayerDetailPage() {
   const { playerId } = useParams();
   const [player, setPlayer] = useState(null);
   const [statsData, setStatsData] = useState(null);
-  const [attendance, setAttendance] = useState([]);
+  const [statsError, setStatsError] = useState(null);
+  const [attendanceData, setAttendanceData] = useState(null);
+  const [attendanceError, setAttendanceError] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
   const loadPlayerDetails = useCallback(async () => {
     setLoading(true);
     setError(null);
+    setStatsError(null);
+    setAttendanceError(null);
     try {
       const playerProfile = await getPlayer(playerId);
       setPlayer(playerProfile);
@@ -38,7 +36,10 @@ export default function PlayerDetailPage() {
         getPlayerAttendance(playerId),
       ]);
       if (statsRes.status === 'fulfilled') setStatsData(statsRes.value);
-      if (attRes.status === 'fulfilled') setAttendance(attRes.value);
+      else setStatsError(statsRes.reason);
+
+      if (attRes.status === 'fulfilled') setAttendanceData(attRes.value);
+      else setAttendanceError(attRes.reason);
     } catch (err) {
       setError(err);
     } finally {
@@ -61,13 +62,12 @@ export default function PlayerDetailPage() {
   }
   if (!player) return null;
 
-  const summary = statsData?.career_summary || player.career_summary || {};
-  const matchHistory = Array.isArray(statsData?.matches)
-    ? statsData.matches
-    : Array.isArray(statsData?.items)
-      ? statsData.items
-      : [];
-  const attendanceRate = computeAttendanceRate(attendance);
+  const batting = statsData?.batting || {};
+  const bowling = statsData?.bowling || {};
+  const fielding = statsData?.fielding || {};
+  const recentPerformances = statsData?.recent_performances || [];
+  const attendanceRecords = attendanceData?.records || [];
+  const attendancePct = attendanceData?.summary?.attendance_percentage ?? 0;
 
   return (
     <div className="stack">
@@ -88,50 +88,70 @@ export default function PlayerDetailPage() {
         </div>
       </div>
 
+      {statsError && <ErrorBanner error={statsError} pendingPhase="Phase 4" pendingFeature="Player statistics" />}
+
       <div className="grid-kpi">
-        <StatCard label="Matches" value={summary.matches ?? 0} />
+        <StatCard label="Matches Played" value={statsData?.matches_played ?? 0} />
         <StatCard
           label="Total Runs"
-          value={summary.runs ?? 0}
-          meta={`Avg ${formatBattingAverage(summary.runs, summary.matches, summary.not_outs)} • SR ${formatStrikeRate(summary.runs, summary.balls_faced)}`}
+          value={batting.total_runs ?? 0}
+          meta={`Avg ${formatMetric(batting.batting_average)} • SR ${formatMetric(batting.strike_rate)}`}
         />
         <StatCard
           label="Wickets"
-          value={summary.wickets ?? 0}
-          meta={`Econ ${formatEconomy(summary.runs_conceded, summary.overs_bowled)}`}
+          value={bowling.total_wickets ?? 0}
+          meta={`Econ ${formatMetric(bowling.economy_rate)} • Best ${bowling.best_bowling || 'N/A'}`}
         />
-        <StatCard label="Catches" value={summary.catches ?? 0} />
+        <StatCard
+          label="Fielding"
+          value={fielding.total_dismissals ?? 0}
+          meta={`${fielding.catches ?? 0} catches • ${fielding.run_outs ?? 0} run outs`}
+        />
       </div>
 
       <div className="grid-2col">
         <Card title="Recent Match Performances">
           <DataTable
             columns={[
-              { key: 'match_date', label: 'Date', render: (r) => formatDate(r.match_date) },
-              { key: 'runs', label: 'Runs', numeric: true, render: (r) => r.batting?.runs ?? 0 },
-              { key: 'balls', label: 'Balls', numeric: true, render: (r) => r.batting?.balls ?? 0 },
-              { key: 'wickets', label: 'Wkts', numeric: true, render: (r) => r.bowling?.wickets ?? 0 },
-              { key: 'overs', label: 'Overs', numeric: true, render: (r) => r.bowling?.overs ?? 0 },
+              { key: 'start_time', label: 'Date', render: (r) => formatDate(r.start_time) },
+              { key: 'opponent_name', label: 'Opponent' },
+              { key: 'format', label: 'Format' },
+              { key: 'runs_scored', label: 'Runs', numeric: true },
+              { key: 'balls_faced', label: 'Balls', numeric: true },
+              { key: 'wickets_taken', label: 'Wkts', numeric: true },
+              { key: 'overs_bowled', label: 'Overs', numeric: true },
             ]}
-            rows={matchHistory}
+            rows={recentPerformances}
             keyField="match_id"
-            emptyMessage="No match stats recorded for this player yet."
+            emptyMessage="No completed match stats recorded for this player yet."
           />
         </Card>
 
         <Card title="Training Attendance">
-          <div className="stack">
-            <AttendanceRing percentage={attendanceRate} label="Attendance Rate" />
-            <DataTable
-              columns={[
-                { key: 'session_date', label: 'Date', render: (r) => formatDate(r.session_date) },
-                { key: 'status', label: 'Status', render: (r) => <Badge>{r.status}</Badge> },
-              ]}
-              rows={attendance}
-              keyField="session_id"
-              emptyMessage="No attendance records yet."
-            />
-          </div>
+          {attendanceError ? (
+            <ErrorBanner error={attendanceError} pendingPhase="Phase 4" pendingFeature="Player attendance" />
+          ) : (
+            <div className="stack">
+              <AttendanceRing
+                percentage={attendancePct ?? 0}
+                label={
+                  attendanceData?.summary?.attendance_percentage == null
+                    ? 'Attendance Rate (No eligible sessions)'
+                    : 'Attendance Rate'
+                }
+              />
+              <DataTable
+                columns={[
+                  { key: 'start_time', label: 'Date', render: (r) => formatDate(r.start_time) },
+                  { key: 'title', label: 'Session' },
+                  { key: 'status', label: 'Status', render: (r) => <Badge>{r.status}</Badge> },
+                ]}
+                rows={attendanceRecords}
+                keyField="session_id"
+                emptyMessage="No attendance records yet."
+              />
+            </div>
+          )}
         </Card>
       </div>
     </div>

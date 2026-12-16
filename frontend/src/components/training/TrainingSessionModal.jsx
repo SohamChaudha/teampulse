@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { localInputToUtcIso, toLocalDateTimeInput } from '../../utils/formatters.js';
 import { validateTrainingSessionForm } from '../../utils/validators.js';
 import Button from '../ui/Button.jsx';
 import ErrorBanner from '../ui/ErrorBanner.jsx';
@@ -7,23 +8,37 @@ import Modal from '../ui/Modal.jsx';
 
 const EMPTY_SESSION = {
   title: '',
-  focus_area: 'batting',
-  session_date: '',
-  location: '',
-  coach_notes: '',
+  training_type: 'batting',
+  start_time: '',
+  end_time: '',
+  venue: '',
+  status: 'scheduled',
+  description: '',
 };
 
-export default function TrainingSessionModal({ isOpen, onClose, onSubmit }) {
+export default function TrainingSessionModal({ isOpen, initialSession, onClose, onSubmit }) {
   const [values, setValues] = useState(EMPTY_SESSION);
   const [errors, setErrors] = useState({});
   const [submitError, setSubmitError] = useState(null);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    setValues(EMPTY_SESSION);
+    if (initialSession) {
+      setValues({
+        title: initialSession.title || '',
+        training_type: initialSession.training_type || 'batting',
+        start_time: toLocalDateTimeInput(initialSession.start_time),
+        end_time: toLocalDateTimeInput(initialSession.end_time),
+        venue: initialSession.venue || '',
+        status: initialSession.status || 'scheduled',
+        description: initialSession.description || '',
+      });
+    } else {
+      setValues(EMPTY_SESSION);
+    }
     setErrors({});
     setSubmitError(null);
-  }, [isOpen]);
+  }, [initialSession, isOpen]);
 
   const handleChange = (field) => (e) => {
     setValues((prev) => ({ ...prev, [field]: e.target.value }));
@@ -41,13 +56,18 @@ export default function TrainingSessionModal({ isOpen, onClose, onSubmit }) {
     setSubmitError(null);
     setSaving(true);
     try {
-      await onSubmit({
+      const payload = {
         title: values.title.trim(),
-        focus_area: values.focus_area,
-        session_date: values.session_date,
-        location: values.location.trim(),
-        coach_notes: values.coach_notes.trim() || null,
-      });
+        training_type: values.training_type,
+        start_time: localInputToUtcIso(values.start_time),
+        end_time: localInputToUtcIso(values.end_time),
+        venue: values.venue.trim(),
+        description: values.description.trim() || null,
+      };
+      if (initialSession) {
+        payload.status = values.status;
+      }
+      await onSubmit(payload);
       onClose();
     } catch (err) {
       setSubmitError(err);
@@ -57,11 +77,15 @@ export default function TrainingSessionModal({ isOpen, onClose, onSubmit }) {
   };
 
   return (
-    <Modal isOpen={isOpen} title="Schedule Training Session" onClose={onClose}>
+    <Modal
+      isOpen={isOpen}
+      title={initialSession ? `Edit Session: ${initialSession.title}` : 'Schedule Training Session'}
+      onClose={onClose}
+    >
       <form onSubmit={handleSubmit} noValidate>
         {submitError && (
           <div style={{ marginBottom: 'var(--space-4)' }}>
-            <ErrorBanner error={submitError} pendingPhase="Phase 4/5" pendingFeature="Training scheduling" />
+            <ErrorBanner error={submitError} pendingPhase="Phase 4" pendingFeature="Training scheduling" />
           </div>
         )}
 
@@ -76,50 +100,79 @@ export default function TrainingSessionModal({ isOpen, onClose, onSubmit }) {
         </FormField>
 
         <div className="grid-2col">
-          <FormField label="Focus Area" htmlFor="session-focus">
+          <FormField label="Training Type" htmlFor="session-type">
             <select
-              id="session-focus"
+              id="session-type"
               className="form-select"
-              value={values.focus_area}
-              onChange={handleChange('focus_area')}
+              value={values.training_type}
+              onChange={handleChange('training_type')}
             >
               <option value="batting">Batting</option>
               <option value="bowling">Bowling</option>
               <option value="fielding">Fielding</option>
               <option value="fitness">Fitness</option>
-              <option value="match_prep">Match Prep</option>
+              <option value="wicketkeeping">Wicketkeeping</option>
+              <option value="general_practice">General Practice</option>
             </select>
           </FormField>
 
-          <FormField label="Date & Time" htmlFor="session-date" error={errors.session_date}>
+          <FormField label="Venue" htmlFor="session-venue" error={errors.venue}>
             <input
-              id="session-date"
-              type="datetime-local"
+              id="session-venue"
               className="form-input"
-              value={values.session_date}
-              onChange={handleChange('session_date')}
+              value={values.venue}
+              onChange={handleChange('venue')}
               required
             />
           </FormField>
         </div>
 
-        <FormField label="Location" htmlFor="session-location" error={errors.location}>
-          <input
-            id="session-location"
-            className="form-input"
-            value={values.location}
-            onChange={handleChange('location')}
-            required
-          />
-        </FormField>
+        <div className="grid-2col">
+          <FormField label="Start Time" htmlFor="session-start" error={errors.start_time}>
+            <input
+              id="session-start"
+              type="datetime-local"
+              className="form-input"
+              value={values.start_time}
+              onChange={handleChange('start_time')}
+              required
+            />
+          </FormField>
 
-        <FormField label="Coach Notes" htmlFor="session-notes">
+          <FormField label="End Time" htmlFor="session-end" error={errors.end_time}>
+            <input
+              id="session-end"
+              type="datetime-local"
+              className="form-input"
+              value={values.end_time}
+              onChange={handleChange('end_time')}
+              required
+            />
+          </FormField>
+        </div>
+
+        {initialSession && (
+          <FormField label="Session Status" htmlFor="session-status">
+            <select
+              id="session-status"
+              className="form-select"
+              value={values.status}
+              onChange={handleChange('status')}
+            >
+              <option value="scheduled">Scheduled</option>
+              <option value="completed">Completed</option>
+              <option value="cancelled">Cancelled</option>
+            </select>
+          </FormField>
+        )}
+
+        <FormField label="Description" htmlFor="session-description">
           <textarea
-            id="session-notes"
+            id="session-description"
             rows="2"
             className="form-textarea"
-            value={values.coach_notes}
-            onChange={handleChange('coach_notes')}
+            value={values.description}
+            onChange={handleChange('description')}
           />
         </FormField>
 
@@ -128,7 +181,7 @@ export default function TrainingSessionModal({ isOpen, onClose, onSubmit }) {
             Cancel
           </Button>
           <Button type="submit" disabled={saving}>
-            {saving ? 'Scheduling...' : 'Create Session'}
+            {saving ? 'Saving...' : initialSession ? 'Save Session' : 'Create Session'}
           </Button>
         </div>
       </form>

@@ -2,9 +2,9 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Calendar, Dumbbell, Trophy, Users } from 'lucide-react';
 import { listTeamMatches } from '../api/matchesApi.js';
-import { listTeamPlayers } from '../api/playersApi.js';
-import { getTeamLeaderboard } from '../api/statsApi.js';
+import { getTeamAnalytics } from '../api/statsApi.js';
 import { listTrainingSessions } from '../api/trainingApi.js';
+import AttendanceRing from '../components/charts/AttendanceRing.jsx';
 import BarComparisonChart from '../components/charts/BarComparisonChart.jsx';
 import MatchOutcomeStrip from '../components/charts/MatchOutcomeStrip.jsx';
 import Badge from '../components/ui/Badge.jsx';
@@ -15,41 +15,36 @@ import LoadingSpinner from '../components/ui/LoadingSpinner.jsx';
 import StatCard from '../components/ui/StatCard.jsx';
 import { useAuth } from '../hooks/useAuth.js';
 import { useTeam } from '../hooks/useTeam.js';
-import { formatDateTime } from '../utils/formatters.js';
+import { formatDateTime, formatMetric } from '../utils/formatters.js';
 import { canManageTeams } from '../utils/permissions.js';
 
 export default function DashboardPage() {
   const { user } = useAuth();
   const { activeTeam, activeTeamId, loading: teamLoading, error: teamError } = useTeam();
-  const [players, setPlayers] = useState([]);
+  const [analytics, setAnalytics] = useState(null);
   const [matches, setMatches] = useState([]);
   const [sessions, setSessions] = useState([]);
-  const [leaderboard, setLeaderboard] = useState(null);
   const [loading, setLoading] = useState(false);
   const [errors, setErrors] = useState({});
 
   const loadDashboard = useCallback(async () => {
     if (!activeTeamId) return;
     setLoading(true);
-    const [playersRes, matchesRes, sessionsRes, leaderboardRes] = await Promise.allSettled([
-      listTeamPlayers(activeTeamId),
+    const [analyticsRes, matchesRes, sessionsRes] = await Promise.allSettled([
+      getTeamAnalytics(activeTeamId),
       listTeamMatches(activeTeamId),
       listTrainingSessions(activeTeamId),
-      getTeamLeaderboard(activeTeamId),
     ]);
 
     const nextErrors = {};
-    if (playersRes.status === 'fulfilled') setPlayers(playersRes.value);
-    else nextErrors.players = playersRes.reason;
+    if (analyticsRes.status === 'fulfilled') setAnalytics(analyticsRes.value);
+    else nextErrors.analytics = analyticsRes.reason;
 
     if (matchesRes.status === 'fulfilled') setMatches(matchesRes.value);
     else nextErrors.matches = matchesRes.reason;
 
     if (sessionsRes.status === 'fulfilled') setSessions(sessionsRes.value);
     else nextErrors.sessions = sessionsRes.reason;
-
-    if (leaderboardRes.status === 'fulfilled') setLeaderboard(leaderboardRes.value);
-    else nextErrors.leaderboard = leaderboardRes.reason;
 
     setErrors(nextErrors);
     setLoading(false);
@@ -82,21 +77,13 @@ export default function DashboardPage() {
     );
   }
 
-  const upcomingMatches = matches.filter((m) => m.status === 'scheduled');
-  const completedMatches = matches.filter((m) => m.status === 'completed');
-  const wonCount = completedMatches.filter((m) => m.result === 'won').length;
-  const lostCount = completedMatches.filter((m) => m.result === 'lost').length;
-  const drawCount = completedMatches.filter((m) => m.result === 'draw' || m.result === 'no_result').length;
+  const topBatters = (analytics?.top_run_scorers || []).map((p) => ({
+    id: p.player_id,
+    label: p.full_name,
+    value: p.runs ?? 0,
+  }));
 
-  const topBatters = (leaderboard?.batting || players)
-    .slice()
-    .sort((a, b) => (b.runs ?? b.career_summary?.runs ?? 0) - (a.runs ?? a.career_summary?.runs ?? 0))
-    .slice(0, 5)
-    .map((p) => ({
-      id: p.player_id,
-      label: p.full_name,
-      value: p.runs ?? p.career_summary?.runs ?? 0,
-    }));
+  const attPct = analytics?.training_attendance_summary?.attendance_percentage ?? 0;
 
   return (
     <div className="stack">
@@ -114,17 +101,37 @@ export default function DashboardPage() {
       {loading && <LoadingSpinner label="Refreshing dashboard metrics..." />}
 
       <div className="grid-kpi">
-        <StatCard label="Squad Players" value={players.length} meta="Active & bench roster" icon={Users} />
-        <StatCard label="Upcoming Matches" value={upcomingMatches.length} meta="Scheduled fixtures" icon={Calendar} />
-        <StatCard label="Matches Won" value={wonCount} meta={`${completedMatches.length} completed`} icon={Trophy} />
-        <StatCard label="Training Sessions" value={sessions.length} meta="Team schedule" icon={Dumbbell} />
+        <StatCard
+          label="Squad Players"
+          value={analytics?.total_players ?? 0}
+          meta={`${analytics?.active_players ?? 0} active • ${analytics?.injured_players ?? 0} injured`}
+          icon={Users}
+        />
+        <StatCard
+          label="Upcoming Matches"
+          value={analytics?.upcoming_matches ?? 0}
+          meta="Scheduled fixtures"
+          icon={Calendar}
+        />
+        <StatCard
+          label="Matches Won"
+          value={analytics?.matches_won ?? 0}
+          meta={`Win rate ${formatMetric(analytics?.win_percentage, '%')}`}
+          icon={Trophy}
+        />
+        <StatCard
+          label="Upcoming Training"
+          value={analytics?.upcoming_training_sessions ?? 0}
+          meta={`${sessions.length} total sessions`}
+          icon={Dumbbell}
+        />
       </div>
 
       {Object.values(errors).length > 0 && (
         <ErrorBanner
           error={Object.values(errors)[0]}
           onRetry={loadDashboard}
-          pendingPhase="Phases 3–4"
+          pendingPhase="Phase 4"
           pendingFeature="Dashboard data endpoints"
         />
       )}
@@ -152,11 +159,11 @@ export default function DashboardPage() {
                       vs {match.opponent_name}
                     </Link>
                     <div style={{ fontSize: '0.825rem', color: 'var(--color-text-muted)' }}>
-                      {match.format} • {match.venue} • {formatDateTime(match.match_date)}
+                      {match.format} • {match.venue} • {formatDateTime(match.start_time)}
                     </div>
                   </div>
                   <Badge variant={match.status === 'completed' ? 'success' : 'info'}>
-                    {match.status === 'completed' ? match.result || 'completed' : match.status}
+                    {match.status === 'completed' ? match.result_type || 'completed' : match.status}
                   </Badge>
                 </div>
               ))}
@@ -166,11 +173,19 @@ export default function DashboardPage() {
 
         <div className="stack">
           <Card title="Match Outcomes">
-            <MatchOutcomeStrip won={wonCount} lost={lostCount} draw={drawCount} />
+            <MatchOutcomeStrip
+              won={analytics?.matches_won ?? 0}
+              lost={analytics?.matches_lost ?? 0}
+              draw={(analytics?.matches_drawn ?? 0) + (analytics?.matches_tied ?? 0) + (analytics?.matches_no_result ?? 0)}
+            />
           </Card>
 
           <Card title="Top Run Scorers" actions={<Link to="/statistics">Stats</Link>}>
             <BarComparisonChart items={topBatters} valueLabel="runs" />
+          </Card>
+
+          <Card title="Training Attendance">
+            <AttendanceRing percentage={attPct ?? 0} label="Squad Attendance" />
           </Card>
         </div>
       </div>
@@ -193,10 +208,10 @@ export default function DashboardPage() {
                 <div>
                   <strong>{s.title}</strong>
                   <div style={{ fontSize: '0.825rem', color: 'var(--color-text-muted)' }}>
-                    {s.location} • {formatDateTime(s.session_date)}
+                    {s.venue} • {formatDateTime(s.start_time)}
                   </div>
                 </div>
-                <Badge variant="neutral">{s.focus_area}</Badge>
+                <Badge variant="neutral">{s.training_type}</Badge>
               </div>
             ))}
           </div>

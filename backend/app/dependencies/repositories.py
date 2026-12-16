@@ -4,10 +4,20 @@ from functools import lru_cache
 from fastapi import Depends
 
 from app.core.config import Settings, get_settings
-from app.repositories.base import PlayerRepository, TeamRepository, UserRepository
+from app.repositories.base import (
+    MatchRepository,
+    PerformanceRepository,
+    PlayerRepository,
+    TeamRepository,
+    TrainingRepository,
+    UserRepository,
+)
+from app.repositories.match_repository import SqliteMatchRepository
+from app.repositories.performance_repository import SqlitePerformanceRepository
 from app.repositories.player_repository import SqlitePlayerRepository
 from app.repositories.sqlite_db import SqliteDatabase
 from app.repositories.team_repository import SqliteTeamRepository
+from app.repositories.training_repository import SqliteTrainingRepository
 from app.repositories.user_repository import SqliteUserRepository
 
 
@@ -36,3 +46,20 @@ def get_team_repository(db: SqliteDatabase = Depends(get_database)) -> TeamRepos
 def get_player_repository(db: SqliteDatabase = Depends(get_database)) -> PlayerRepository:
     """Provide PlayerRepository instance."""
     return SqlitePlayerRepository(db)
+
+
+def get_match_repository(db: SqliteDatabase = Depends(get_database)) -> MatchRepository:
+    """Provide MatchRepository instance."""
+    return SqliteMatchRepository(db)
+
+
+def get_performance_repository(
+    db: SqliteDatabase = Depends(get_database),
+) -> PerformanceRepository:
+    """Provide PerformanceRepository instance."""
+    return SqlitePerformanceRepository(db)
+
+
+def get_training_repository(db: SqliteDatabase = Depends(get_database)) -> TrainingRepository:
+    """Provide TrainingRepository instance."""
+    return SqliteTrainingRepository(db)

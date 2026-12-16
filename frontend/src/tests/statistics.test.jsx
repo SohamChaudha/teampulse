@@ -8,13 +8,14 @@ import * as teamsApi from '../api/teamsApi.js';
 import { AuthProvider } from '../context/AuthContext.jsx';
 import { TeamProvider } from '../context/TeamContext.jsx';
 import StatisticsPage from '../pages/StatisticsPage.jsx';
-import { mockLeaderboard, mockTeam, mockUsers } from './fixtures/mockData.js';
+import { mockLeaderboard, mockTeam, mockTeamAnalytics, mockUsers } from './fixtures/mockData.js';
 
 describe('StatisticsPage', () => {
-  it('renders batting and bowling leaderboards and SVG charts from API response', async () => {
+  it('renders batting and bowling leaderboards, team summary, and SVG charts from API response', async () => {
     vi.spyOn(authApi, 'getCurrentUser').mockResolvedValue(mockUsers.player);
     vi.spyOn(teamsApi, 'listTeams').mockResolvedValue([mockTeam]);
     vi.spyOn(statsApi, 'getTeamLeaderboard').mockResolvedValue(mockLeaderboard);
+    vi.spyOn(statsApi, 'getTeamAnalytics').mockResolvedValue(mockTeamAnalytics);
 
     render(
       <MemoryRouter>
@@ -26,9 +27,9 @@ describe('StatisticsPage', () => {
       </MemoryRouter>,
     );
 
-    expect(await screen.findByText('Batting Leaderboard')).toBeInTheDocument();
+    expect(await screen.findByRole('img', { name: /bar comparison chart for runs/i })).toBeInTheDocument();
+    expect(screen.getByText('Batting Leaderboard')).toBeInTheDocument();
     expect(screen.getByText('Bowling Leaderboard')).toBeInTheDocument();
-    expect(screen.getByRole('img', { name: /bar comparison chart for runs/i })).toBeInTheDocument();
     expect(screen.getAllByText('Aarav Sharma').length).toBeGreaterThan(0);
   });
 

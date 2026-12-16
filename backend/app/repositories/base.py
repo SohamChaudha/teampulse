@@ -3,7 +3,17 @@
 from abc import ABC, abstractmethod
 from typing import Any
 
-from app.models.domain import PlayerRecord, RefreshSessionRecord, TeamRecord, UserRecord
+from app.models.domain import (
+    MatchPerformanceRecord,
+    MatchRecord,
+    MatchSquadRecord,
+    PlayerRecord,
+    RefreshSessionRecord,
+    TeamRecord,
+    TrainingAttendanceRecord,
+    TrainingSessionRecord,
+    UserRecord,
+)
 
 
 class UserRepository(ABC):
@@ -88,3 +98,114 @@ class PlayerRepository(ABC):
 
     @abstractmethod
     def archive_player(self, player_id: str, *, archived_at: str) -> PlayerRecord | None: ...
+
+
+class MatchRepository(ABC):
+    """Persistence interface for cricket matches, squads, and conflict checks."""
+
+    @abstractmethod
+    def create_match(self, match: MatchRecord) -> MatchRecord: ...
+
+    @abstractmethod
+    def get_by_id(self, match_id: str) -> MatchRecord | None: ...
+
+    @abstractmethod
+    def list_by_team(
+        self,
+        team_id: str,
+        *,
+        status: str | None = None,
+        match_format: str | None = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
+    ) -> list[MatchRecord]: ...
+
+    @abstractmethod
+    def update_match(self, match_id: str, updates: dict[str, Any]) -> MatchRecord | None: ...
+
+    @abstractmethod
+    def get_squad(self, match_id: str) -> list[MatchSquadRecord]: ...
+
+    @abstractmethod
+    def replace_squad(
+        self, match_id: str, members: list[MatchSquadRecord]
+    ) -> list[MatchSquadRecord]: ...
+
+
+class PerformanceRepository(ABC):
+    """Persistence interface for match-level batting, bowling, and fielding performances."""
+
+    @abstractmethod
+    def upsert_performance(self, record: MatchPerformanceRecord) -> MatchPerformanceRecord: ...
+
+    @abstractmethod
+    def list_by_match(self, match_id: str) -> list[MatchPerformanceRecord]: ...
+
+    @abstractmethod
+    def list_eligible_for_player(
+        self,
+        player_id: str,
+        *,
+        match_format: str | None = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
+    ) -> list[dict[str, Any]]: ...
+
+    @abstractmethod
+    def list_eligible_for_team(
+        self,
+        team_id: str,
+        *,
+        match_format: str | None = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
+    ) -> list[dict[str, Any]]: ...
+
+
+class TrainingRepository(ABC):
+    """Persistence interface for training sessions and attendance."""
+
+    @abstractmethod
+    def create_session(
+        self, session: TrainingSessionRecord, *, participant_player_ids: list[str] | None = None
+    ) -> TrainingSessionRecord: ...
+
+    @abstractmethod
+    def get_by_id(self, session_id: str) -> TrainingSessionRecord | None: ...
+
+    @abstractmethod
+    def list_by_team(
+        self,
+        team_id: str,
+        *,
+        status: str | None = None,
+        training_type: str | None = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
+    ) -> list[TrainingSessionRecord]: ...
+
+    @abstractmethod
+    def update_session(
+        self,
+        session_id: str,
+        updates: dict[str, Any],
+        *,
+        participant_player_ids: list[str] | None = None,
+    ) -> TrainingSessionRecord | None: ...
+
+    @abstractmethod
+    def get_attendance(self, session_id: str) -> list[TrainingAttendanceRecord]: ...
+
+    @abstractmethod
+    def upsert_attendance(
+        self, session_id: str, team_id: str, records: list[TrainingAttendanceRecord]
+    ) -> list[TrainingAttendanceRecord]: ...
+
+    @abstractmethod
+    def list_player_attendance(
+        self,
+        player_id: str,
+        *,
+        start_date: str | None = None,
+        end_date: str | None = None,
+    ) -> list[dict[str, Any]]: ...

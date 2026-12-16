@@ -11,7 +11,14 @@ import { AuthProvider } from '../context/AuthContext.jsx';
 import { TeamProvider } from '../context/TeamContext.jsx';
 import MatchDetailPage from '../pages/MatchDetailPage.jsx';
 import MatchesPage from '../pages/MatchesPage.jsx';
-import { mockMatches, mockMatchScorecard, mockPlayers, mockTeam, mockUsers } from './fixtures/mockData.js';
+import {
+  mockMatches,
+  mockMatchScorecard,
+  mockMatchSquad,
+  mockPlayers,
+  mockTeam,
+  mockUsers,
+} from './fixtures/mockData.js';
 
 describe('Matches and Match Scorecard UI', () => {
   it('filters upcoming and completed matches and validates Schedule Match form', async () => {
@@ -43,10 +50,11 @@ describe('Matches and Match Scorecard UI', () => {
     expect(await screen.findByText(/opponent team name is required/i)).toBeInTheDocument();
   });
 
-  it('allows coach to record player stats on MatchDetailPage', async () => {
+  it('allows coach to record player stats and manager to manage squad on MatchDetailPage', async () => {
     vi.spyOn(authApi, 'getCurrentUser').mockResolvedValue(mockUsers.coach);
     vi.spyOn(teamsApi, 'listTeams').mockResolvedValue([mockTeam]);
     vi.spyOn(matchesApi, 'getMatch').mockResolvedValue(mockMatches[1]);
+    vi.spyOn(matchesApi, 'getMatchSquad').mockResolvedValue(mockMatchSquad);
     vi.spyOn(statsApi, 'getMatchStats').mockResolvedValue(mockMatchScorecard);
     vi.spyOn(playersApi, 'listTeamPlayers').mockResolvedValue(mockPlayers);
     const upsertSpy = vi.spyOn(statsApi, 'upsertPlayerMatchStats').mockResolvedValue({});
@@ -64,10 +72,22 @@ describe('Matches and Match Scorecard UI', () => {
       </MemoryRouter>,
     );
 
-    expect(await screen.findByText('Aarav Sharma')).toBeInTheDocument();
+    expect((await screen.findAllByText('Aarav Sharma')).length).toBeGreaterThan(0);
+    expect(screen.queryByRole('button', { name: /manage squad/i })).not.toBeInTheDocument();
+
     await user.click(screen.getByRole('button', { name: /record player stats/i }));
     await user.click(screen.getByRole('button', { name: /save stats/i }));
 
-    await waitFor(() => expect(upsertSpy).toHaveBeenCalledWith('m-2', 'p-1', expect.any(Object)));
+    await waitFor(() =>
+      expect(upsertSpy).toHaveBeenCalledWith(
+        'm-2',
+        'p-1',
+        expect.objectContaining({
+          innings_number: 1,
+          batting_status: 'batted',
+          bowling_status: 'did_not_bowl',
+        }),
+      ),
+    );
   });
 });

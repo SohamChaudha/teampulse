@@ -48,7 +48,9 @@ export default function MatchesPage() {
   }, [loadMatches]);
 
   const visibleMatches = useMemo(() => {
-    if (tab === 'upcoming') return matches.filter((m) => m.status === 'scheduled');
+    if (tab === 'upcoming') {
+      return matches.filter((m) => m.status === 'scheduled' || m.status === 'postponed');
+    }
     if (tab === 'completed') return matches.filter((m) => m.status === 'completed');
     return matches;
   }, [matches, tab]);

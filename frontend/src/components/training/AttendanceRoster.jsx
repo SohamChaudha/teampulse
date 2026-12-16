@@ -5,9 +5,9 @@ import ErrorBanner from '../ui/ErrorBanner.jsx';
 
 const STATUS_VARIANT = {
   present: 'success',
-  late: 'warning',
   excused: 'info',
   absent: 'danger',
+  not_recorded: 'neutral',
 };
 
 export default function AttendanceRoster({
@@ -27,7 +27,7 @@ export default function AttendanceRoster({
     for (const player of players) {
       const existing = attendanceRecords.find((r) => r.player_id === player.player_id);
       initial[player.player_id] = {
-        status: existing?.status || 'present',
+        status: existing?.status || 'not_recorded',
         remarks: existing?.remarks || '',
       };
     }
@@ -65,10 +65,12 @@ export default function AttendanceRoster({
     }
   };
 
+  const allowEdit = canManage && session.status !== 'cancelled';
+
   return (
     <div className="stack">
       {saveError && (
-        <ErrorBanner error={saveError} pendingPhase="Phase 4/5" pendingFeature="Attendance tracking" />
+        <ErrorBanner error={saveError} pendingPhase="Phase 4" pendingFeature="Attendance tracking" />
       )}
       {saveSuccess && (
         <div className="alert alert-success" role="status">
@@ -92,13 +94,13 @@ export default function AttendanceRoster({
             </thead>
             <tbody>
               {players.map((player) => {
-                const entry = drafts[player.player_id] || { status: 'present' };
+                const entry = drafts[player.player_id] || { status: 'not_recorded' };
                 return (
                   <tr key={player.player_id}>
                     <td style={{ fontWeight: 600 }}>{player.full_name}</td>
                     <td>{player.playing_role}</td>
                     <td>
-                      {canManage ? (
+                      {allowEdit ? (
                         <select
                           className="form-select"
                           style={{ width: 'auto', minHeight: '34px' }}
@@ -107,9 +109,9 @@ export default function AttendanceRoster({
                           aria-label={`Attendance for ${player.full_name}`}
                         >
                           <option value="present">Present</option>
-                          <option value="late">Late</option>
-                          <option value="excused">Excused</option>
                           <option value="absent">Absent</option>
+                          <option value="excused">Excused</option>
+                          <option value="not_recorded">Not Recorded</option>
                         </select>
                       ) : (
                         <Badge variant={STATUS_VARIANT[entry.status] || 'neutral'}>
@@ -125,7 +127,7 @@ export default function AttendanceRoster({
         </div>
       )}
 
-      {canManage && players.length > 0 && (
+      {allowEdit && players.length > 0 && (
         <div className="row-wrap" style={{ justifyContent: 'flex-end' }}>
           <Button onClick={handleSave} disabled={saving}>
             {saving ? 'Saving Attendance...' : 'Save Attendance'}
