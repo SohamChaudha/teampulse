@@ -64,8 +64,8 @@ def test_audit_log_redaction_and_unimplemented_future_routes(client: TestClient)
     assert redacted["nested"]["access_token"] == "[REDACTED]"
     assert redacted["user_id"] == "u-1"
 
-    # Phase 4-6 routes remain unimplemented with exact FastAPI 404 {detail: "Not Found"}
-    future_route = client.get("/api/v1/teams/t-1/matches")
+    # Phase 5-6 AI routes remain unimplemented with exact FastAPI 404 {detail: "Not Found"}
+    future_route = client.get("/api/v1/ai/players/p-1/recommendations")
     assert future_route.status_code == 404
     assert future_route.json() == {"detail": "Not Found"}
 

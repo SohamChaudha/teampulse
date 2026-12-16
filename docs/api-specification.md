@@ -43,28 +43,32 @@ Base prefix for application endpoints: `/api/v1`
 ## 5. Matches
 | Method | Endpoint | Purpose | Allowed Roles |
 | :--- | :--- | :--- | :--- |
-| `POST` | `/api/v1/teams/{team_id}/matches` | Schedule a match | Team `manager`, `admin` |
-| `GET` | `/api/v1/teams/{team_id}/matches` | List matches chronologically | Team Member, `admin` |
+| `POST` | `/api/v1/teams/{team_id}/matches` | Schedule a match (`T10`, `T20`, `ODI`, `Test`, `Custom`) with conflict checks | Team `manager`, `admin` |
+| `GET` | `/api/v1/teams/{team_id}/matches` | List matches chronologically (`status`, `format`, `start_date`, `end_date`) | Team Member, `admin` |
 | `GET` | `/api/v1/matches/{match_id}` | Get match details and scores | Team Member, `admin` |
-| `PUT` | `/api/v1/matches/{match_id}` | Reschedule match or record final result | Team `manager`, `admin` |
-| `DELETE` | `/api/v1/matches/{match_id}` | Cancel/delete match | Team `manager`, `admin` |
+| `PUT` | `/api/v1/matches/{match_id}` | Update schedule, status, or single-innings result (Test multi-innings scoring restricted) | Team `manager`, `admin` |
+| `DELETE` | `/api/v1/matches/{match_id}` | Cancel scheduled/in-progress/postponed match | Team `manager`, `admin` |
+| `GET` | `/api/v1/matches/{match_id}/squad` | View selected match playing squad | Team Member, `admin` |
+| `PUT` | `/api/v1/matches/{match_id}/squad` | Set/replace match squad (checks availability, XI limit, player conflicts) | Team `manager`, `admin` |
 
-## 6. Statistics
+## 6. Statistics & Analytics
 | Method | Endpoint | Purpose | Allowed Roles |
 | :--- | :--- | :--- | :--- |
-| `PUT` | `/api/v1/matches/{match_id}/stats/{player_id}` | Record/update player match stats | Team `manager`, `admin` |
+| `PUT` | `/api/v1/matches/{match_id}/stats/{player_id}` | Record/update single-innings batting, bowling (`legal_deliveries`) & fielding stats | Team `manager`, `coach`, `admin` |
 | `GET` | `/api/v1/matches/{match_id}/stats` | Get match scorecard | Team Member, `admin` |
-| `GET` | `/api/v1/players/{player_id}/stats` | Get player match-by-match & career stats | Team Member, `admin` |
-| `GET` | `/api/v1/teams/{team_id}/stats/leaderboard` | Get team batting/bowling leaderboards | Team Member, `admin` |
+| `GET` | `/api/v1/players/{player_id}/stats` | Get player career/format stats, recent form & history (`format`, date range) | Team `manager`, `coach`, `admin`, Self (`player`) |
+| `GET` | `/api/v1/teams/{team_id}/stats/leaderboard` | Get team batting/bowling leaderboards (`format`, date range) | Team Member, `admin` |
+| `GET` | `/api/v1/teams/{team_id}/analytics` | Get deterministic team analytics (outcomes, win %, attendance, top performers) | Team Member, `admin` |
 
 ## 7. Training & Attendance
 | Method | Endpoint | Purpose | Allowed Roles |
 | :--- | :--- | :--- | :--- |
-| `POST` | `/api/v1/teams/{team_id}/training/sessions` | Schedule training session | Team `manager`, `admin` |
-| `GET` | `/api/v1/teams/{team_id}/training/sessions` | List team training sessions | Team Member, `admin` |
-| `PUT` | `/api/v1/training/sessions/{session_id}/attendance` | Mark attendance for session | Team `manager`, `admin` |
+| `POST` | `/api/v1/teams/{team_id}/training/sessions` | Schedule training session with conflict checks & scheduled participants | Team `manager`, `coach`, `admin` |
+| `GET` | `/api/v1/teams/{team_id}/training/sessions` | List team training sessions (`status`, `training_type`, date range) | Team Member, `admin` |
+| `PUT` | `/api/v1/training/sessions/{session_id}` | Update, complete, or cancel training session with conflict checks | Team `manager`, `coach`, `admin` |
+| `PUT` | `/api/v1/training/sessions/{session_id}/attendance` | Mark attendance (`present`, `absent`, `excused`, `not_recorded`) | Team `manager`, `coach`, `admin` |
 | `GET` | `/api/v1/training/sessions/{session_id}/attendance` | View session attendance roster | Team Member, `admin` |
-| `GET` | `/api/v1/players/{player_id}/attendance` | View player attendance history & rate | Team Member, `admin` |
+| `GET` | `/api/v1/players/{player_id}/attendance` | View player attendance history & percentage | Team `manager`, `coach`, `admin`, Self (`player`) |
 
 ## 8. AI Agent (`/api/v1/ai`)
 | Method | Endpoint | Purpose | Allowed Roles |

@@ -6,6 +6,7 @@ TeamPulse uses an **8-table domain-entity design** rather than an overloaded sin
 
 - **Future Multi-Sport Readiness**: Core domain tables include `sport_type` (default `"cricket"`) and structured stat maps without implementing multi-sport features now.
 - **Capacity Mode**: On-Demand (`PAY_PER_REQUEST`) for zero idle compute cost, or Provisioned within the AWS Always-Free Tier (25 GB + 25 RCU + 25 WCU total).
+- **Phase 3–4 Local SQLite Schema Alignment**: Until Phase 7 DynamoDB cutover, SQLite stores the core domain via atomic `schema_migrations` (`v1`: `users`, `refresh_tokens`, `teams`, `team_memberships`, `players`; `v2`: `matches`, `match_squads`, `match_performances` with single-innings `innings_number = 1` and integer `legal_deliveries`, `training_sessions`, `training_attendance` distinguishing `is_scheduled` participation from `status` attendance).
 
 ---
 

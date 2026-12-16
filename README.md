@@ -2,7 +2,7 @@
 
 TeamPulse is a full-stack, AI-powered team management application built for cricket clubs, college teams, and sports academies. It helps managers and coaches manage player rosters, track batting/bowling/fielding statistics, schedule matches and results, monitor training attendance, and generate personalized AI performance analyses and training plans using **Google ADK + Gemini**.
 
-> **Status**: Phase 3 (FastAPI backend, cookie JWT + CSRF auth, 4-role RBAC, team & player management with local SQLite persistence, and React frontend integration).
+> **Status**: Phase 4 (Match scheduling with conflict detection, playing squads, single-innings match results, cricket batting/bowling/fielding statistics, training & attendance, deterministic analytics, and React frontend integration).
 
 ---
 
@@ -137,7 +137,7 @@ npm ci
 
 ---
 
-## Running & Testing Locally (Phase 3)
+## Running & Testing Locally (Phase 4)
 
 ### 1. Provision Initial Admin / Manager (Manual CLI Step)
 
