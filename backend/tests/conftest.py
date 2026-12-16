@@ -1,8 +1,9 @@
 """Isolated pytest fixtures for Phase 3 backend tests."""
 
 from datetime import datetime, timezone
+import os
 from pathlib import Path
-from typing import Callable
+from typing import Callable, Iterator
 import uuid
 
 from fastapi.testclient import TestClient
@@ -21,10 +22,11 @@ TEST_JWT_SECRET = "test-only-jwt-secret-key-at-least-32-chars-long"
 
 
 @pytest.fixture
-def test_settings(tmp_path: Path) -> Settings:
+def test_settings(tmp_path: Path) -> Iterator[Settings]:
     """Create isolated per-test settings pointing to a temporary SQLite DB."""
+    prev_google_key = os.environ.get("GOOGLE_API_KEY")
     db_file = tmp_path / "test_teampulse.db"
-    return Settings(
+    yield Settings(
         app_env="test",
         app_debug=False,
         backend_cors_origins="http://localhost:5173",
@@ -35,11 +37,18 @@ def test_settings(tmp_path: Path) -> Settings:
         cookie_secure=False,
         cookie_samesite="lax",
         local_db_path=str(db_file),
+        ai_sessions_db_path=str(tmp_path / "test_adk_sessions.db"),
+        google_api_key="test-key-isolated-unit",
+        gemini_model="gemini-3.8-flash",
         rate_limit_login_max_attempts=5,
         rate_limit_login_window_seconds=300,
         rate_limit_register_max_attempts=10,
         rate_limit_register_window_seconds=300,
     )
+    if prev_google_key is None:
+        os.environ.pop("GOOGLE_API_KEY", None)
+    else:
+        os.environ["GOOGLE_API_KEY"] = prev_google_key
 
 
 @pytest.fixture

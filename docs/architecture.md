@@ -37,12 +37,12 @@ TeamPulse follows a clean, modular three-tier architecture with an integrated AI
 - Provides reusable domain services (`SchedulingService`, `AnalyticsService`, `cricket_stats.py`) for deterministic conflict detection and cricket calculations ahead of Phase 5 Google ADK agent tools.
 
 ### Google ADK Agent & Tools (`backend/app/agents/`)
-- Orchestrated by FastAPI endpoints (`/api/v1/ai/...`), never exposed directly to the client.
-- Tools call TeamPulse's own authorized service/repository methods using server-injected caller context (`user_id`, `role`, `team_ids`).
-- Prompt-injection safeguards:
-  - Caller identity and `team_id` scope are injected server-side—never parsed from user prompt text.
-  - No shell, filesystem, or arbitrary query execution tools are exposed to the agent.
-  - AI outputs are validated against strict Pydantic schemas before persistence.
+- Orchestrated server-side by FastAPI endpoints (`/api/v1/ai/conversations/...`, `/api/v1/ai/actions/...`) using `google-adk` (`LlmAgent`, `Runner`, `SqliteSessionService`) and configurable `GEMINI_MODEL` (`gemini-3.8-flash` default).
+- Tools call TeamPulse's own Phase 3–4 services (`TeamService`, `PlayerService`, `MatchService`, `PerformanceService`, `TrainingService`, `AnalyticsService`, `SchedulingService`) via a request-scoped `ContextVar[AgentExecutionContext]` (never mutable global state).
+- Security & Human Confirmation safeguards:
+  - Caller identity, role, and active `team_id` are derived solely from the authenticated session; ADK `before_tool_callback` (`before_tool_security_guard`) blocks session mismatches, identity/role override args, unlisted tools, and unauthorized role actions.
+  - Database-changing tools only create `pending` records in `ai_pending_actions` (15-min TTL); mutations execute exclusively through CSRF-protected `POST /api/v1/ai/actions/{action_id}/confirm` with atomic SQLite claim/update and permission/conflict revalidation.
+  - No SQL execution, shell, or filesystem tools are exposed to the model; bounded message length (`1500` chars), `max_llm_calls=6`, recent session window (`20` events), timeout (`60s`), and per-user rate limits are enforced.
 
 ### AWS DynamoDB
 - Primary persistent data store across restarts (8 domain tables; see [database-design.md](./database-design.md)).

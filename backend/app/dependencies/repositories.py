@@ -4,7 +4,9 @@ from functools import lru_cache
 from fastapi import Depends
 
 from app.core.config import Settings, get_settings
+from app.repositories.ai_repository import SqliteAiRepository
 from app.repositories.base import (
+    AiRepository,
     MatchRepository,
     PerformanceRepository,
     PlayerRepository,
@@ -63,3 +65,8 @@ def get_performance_repository(
 def get_training_repository(db: SqliteDatabase = Depends(get_database)) -> TrainingRepository:
     """Provide TrainingRepository instance."""
     return SqliteTrainingRepository(db)
+
+
+def get_ai_repository(db: SqliteDatabase = Depends(get_database)) -> AiRepository:
+    """Provide AiRepository instance."""
+    return SqliteAiRepository(db)

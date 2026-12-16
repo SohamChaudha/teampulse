@@ -297,3 +297,62 @@ class TrainingAttendanceRecord:
     remarks: str | None = None
     marked_by: str | None = None
     updated_at: str = ""
+
+
+class PendingActionStatus(StrEnum):
+    """Lifecycle states for confirmation-gated AI actions."""
+
+    PENDING = "pending"
+    EXECUTING = "executing"
+    CONFIRMED = "confirmed"
+    REJECTED = "rejected"
+    EXPIRED = "expired"
+    FAILED = "failed"
+
+
+@dataclass
+class AiConversationRecord:
+    """User- and team-scoped AI conversation metadata."""
+
+    conversation_id: str
+    user_id: str
+    team_id: str
+    title: str
+    timezone: str = "UTC"
+    created_at: str = ""
+    updated_at: str = ""
+    expires_at: str = ""
+    is_deleted: bool = False
+
+
+@dataclass
+class AiMessageRecord:
+    """Persisted AI chat message and optional structured tool payload."""
+
+    message_id: str
+    conversation_id: str
+    role: str
+    content: str
+    structured_data: dict[str, Any] | None = None
+    action_id: str | None = None
+    created_at: str = ""
+
+
+@dataclass
+class AiPendingActionRecord:
+    """Confirmation-gated pending mutation proposed by the AI assistant."""
+
+    action_id: str
+    conversation_id: str
+    user_id: str
+    team_id: str
+    action_type: str
+    summary: str
+    payload: dict[str, Any]
+    status: PendingActionStatus = PendingActionStatus.PENDING
+    idempotency_key: str = ""
+    created_at: str = ""
+    expires_at: str = ""
+    resolved_at: str | None = None
+    result: dict[str, Any] | None = None
+    error_message: str | None = None

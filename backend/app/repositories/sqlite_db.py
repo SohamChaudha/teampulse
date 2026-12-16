@@ -240,6 +240,62 @@ PHASE4_STATEMENTS_V2: tuple[str, ...] = (
     "CREATE INDEX IF NOT EXISTS idx_training_att_player_id ON training_attendance (player_id, session_id)",
 )
 
+PHASE5_STATEMENTS_V3: tuple[str, ...] = (
+    """
+    CREATE TABLE IF NOT EXISTS ai_conversations (
+        conversation_id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        team_id TEXT NOT NULL,
+        title TEXT NOT NULL,
+        timezone TEXT NOT NULL DEFAULT 'UTC',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        expires_at TEXT NOT NULL,
+        is_deleted INTEGER NOT NULL DEFAULT 0,
+        FOREIGN KEY (user_id) REFERENCES users (user_id) ON DELETE CASCADE,
+        FOREIGN KEY (team_id) REFERENCES teams (team_id) ON DELETE CASCADE
+    )
+    """,
+    "CREATE INDEX IF NOT EXISTS idx_ai_conv_user_team ON ai_conversations (user_id, team_id, updated_at)",
+    """
+    CREATE TABLE IF NOT EXISTS ai_messages (
+        message_id TEXT PRIMARY KEY,
+        conversation_id TEXT NOT NULL,
+        role TEXT NOT NULL CHECK (role IN ('user', 'assistant', 'system')),
+        content TEXT NOT NULL,
+        structured_data_json TEXT,
+        action_id TEXT,
+        created_at TEXT NOT NULL,
+        FOREIGN KEY (conversation_id) REFERENCES ai_conversations (conversation_id) ON DELETE CASCADE
+    )
+    """,
+    "CREATE INDEX IF NOT EXISTS idx_ai_msg_conv_time ON ai_messages (conversation_id, created_at)",
+    """
+    CREATE TABLE IF NOT EXISTS ai_pending_actions (
+        action_id TEXT PRIMARY KEY,
+        conversation_id TEXT NOT NULL,
+        user_id TEXT NOT NULL,
+        team_id TEXT NOT NULL,
+        action_type TEXT NOT NULL CHECK (action_type IN ('schedule_match', 'schedule_training')),
+        summary TEXT NOT NULL,
+        payload_json TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'pending'
+            CHECK (status IN ('pending', 'executing', 'confirmed', 'rejected', 'expired', 'failed')),
+        idempotency_key TEXT NOT NULL UNIQUE,
+        created_at TEXT NOT NULL,
+        expires_at TEXT NOT NULL,
+        resolved_at TEXT,
+        result_json TEXT,
+        error_message TEXT,
+        FOREIGN KEY (conversation_id) REFERENCES ai_conversations (conversation_id) ON DELETE CASCADE,
+        FOREIGN KEY (user_id) REFERENCES users (user_id) ON DELETE CASCADE,
+        FOREIGN KEY (team_id) REFERENCES teams (team_id) ON DELETE CASCADE
+    )
+    """,
+    "CREATE INDEX IF NOT EXISTS idx_ai_actions_conv_status ON ai_pending_actions (conversation_id, status)",
+    "CREATE INDEX IF NOT EXISTS idx_ai_actions_user_status ON ai_pending_actions (user_id, status)",
+)
+
 
 class SqliteDatabase:
     """Thread-safe SQLite database wrapper with atomic repeatable schema migrations."""
@@ -274,6 +330,13 @@ class SqliteDatabase:
                 conn.execute(
                     "INSERT INTO schema_migrations (version, description, applied_at) VALUES (?, ?, ?)",
                     (2, "Phase 4 matches, squads, performances, training, attendance", now),
+                )
+            if 3 not in applied:
+                for stmt in PHASE5_STATEMENTS_V3:
+                    conn.execute(stmt)
+                conn.execute(
+                    "INSERT INTO schema_migrations (version, description, applied_at) VALUES (?, ?, ?)",
+                    (3, "Phase 5 AI conversations, messages, and pending confirmations", now),
                 )
 
     @contextmanager

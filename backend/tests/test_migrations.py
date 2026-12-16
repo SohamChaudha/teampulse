@@ -104,7 +104,7 @@ def test_migration_preserves_phase3_data_and_is_repeatable(tmp_path: Path) -> No
 
     with db.connect() as conn:
         versions = [r["version"] for r in conn.execute("SELECT version FROM schema_migrations ORDER BY version").fetchall()]
-        assert versions == [1, 2]
+        assert versions == [1, 2, 3]
 
 
 def test_migration_is_atomic_on_failure(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

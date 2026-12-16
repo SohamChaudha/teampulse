@@ -2,7 +2,7 @@
 
 TeamPulse is a full-stack, AI-powered team management application built for cricket clubs, college teams, and sports academies. It helps managers and coaches manage player rosters, track batting/bowling/fielding statistics, schedule matches and results, monitor training attendance, and generate personalized AI performance analyses and training plans using **Google ADK + Gemini**.
 
-> **Status**: Phase 4 (Match scheduling with conflict detection, playing squads, single-innings match results, cricket batting/bowling/fielding statistics, training & attendance, deterministic analytics, and React frontend integration).
+> **Status**: Phase 5 (Google ADK cricket assistant, 8 authorized read & scheduling proposal tools, atomic human confirmation, persistent ADK sessions, and React AI Assistant integration).
 
 ---
 
@@ -28,8 +28,9 @@ Teampulse/
 ├── README.md                   # Project overview and cross-platform setup guide
 ├── docs/
 │   ├── architecture.md         # System architecture, auth cookies/CSRF, ADK flow
-│   ├── database-design.md      # 8-table DynamoDB schema, keys, GSIs, access patterns
-│   └── api-specification.md    # Planned REST API endpoints & RBAC matrix
+│   ├── database-design.md      # 8-table DynamoDB schema + local SQLite v1-v3 migrations
+│   ├── api-specification.md    # REST API endpoints & RBAC matrix
+│   └── ai-agent-guide.md       # Google ADK agent, tool contracts & confirmation guide
 ├── backend/
 │   ├── requirements.txt        # Pinned Python 3.12 dependencies
 │   ├── app/
@@ -137,23 +138,28 @@ npm ci
 
 ---
 
-## Running & Testing Locally (Phase 4)
+## Running & Testing Locally (Phase 5)
 
-### 1. Provision Initial Admin / Manager (Manual CLI Step)
+### 1. Provision Initial Admin / Manager & Optional Gemini Key
 
-After copying `.env.example` to `.env` and setting a strong `JWT_SECRET_KEY` (at least 32 characters), provision your first Admin or Manager from inside `backend/` with `.venv` activated:
+After copying `.env.example` to `.env`, set a strong `JWT_SECRET_KEY` (at least 32 characters). For live AI Assistant turns, also configure your Google AI Studio key and model (`GOOGLE_API_KEY` and `GEMINI_MODEL=gemini-3.8-flash`, or `gemini-3.5-flash-lite` as a cost-efficient free-tier option). Conventional TeamPulse features continue working normally even when `GOOGLE_API_KEY` is omitted.
+
+Provision your first Admin or Manager from inside `backend/` with `.venv` activated:
 
 ```bash
 python -m app.scripts.bootstrap_admin --email admin@example.com --name "Club Admin" --role admin
 ```
 
-### 2. Backend Tests & Dev Server
+### 2. Backend Tests, Live Gemini Smoke Check & Dev Server
 
 With `backend/.venv` activated inside `backend/`:
 
 ```bash
-# Run automated tests
+# Run offline automated tests (uses isolated temp SQLite DBs)
 pytest -v
+
+# Optional live Gemini + ADK function-calling smoke check (requires GOOGLE_API_KEY in .env)
+RUN_LIVE_GEMINI_SMOKE=1 pytest tests/test_adk_setup.py -v
 
 # Start FastAPI dev server (http://localhost:8000)
 uvicorn app.main:app --reload --host 0.0.0.0 --port 8000

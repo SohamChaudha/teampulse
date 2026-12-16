@@ -41,6 +41,17 @@ class Settings(BaseSettings):
     dynamodb_endpoint_url: str | None = Field(default=None)
     dynamodb_table_prefix: str = Field(default="teampulse_")
 
+    # Google ADK & Gemini settings (Phase 5+)
+    google_api_key: str = Field(default="")
+    gemini_model: str = Field(default="gemini-3.8-flash")
+    ai_sessions_db_path: str = Field(default="backend/data/teampulse_adk_sessions.db")
+    ai_action_ttl_minutes: int = Field(default=15, ge=1, le=120)
+    ai_timeout_seconds: int = Field(default=60, ge=5, le=120)
+    ai_max_message_chars: int = Field(default=1500, ge=100, le=8000)
+    ai_max_llm_calls: int = Field(default=6, ge=1, le=20)
+    rate_limit_ai_max_attempts: int = Field(default=20, ge=1, le=200)
+    rate_limit_ai_window_seconds: int = Field(default=300, ge=10, le=3600)
+
     model_config = SettingsConfigDict(
         env_file=(str(REPO_ROOT / ".env"), ".env"),
         env_file_encoding="utf-8",
@@ -63,6 +74,20 @@ class Settings(BaseSettings):
         if candidate.is_absolute():
             return candidate
         return REPO_ROOT / candidate
+
+    @property
+    def resolved_ai_sessions_db_path(self) -> Path:
+        """Resolve ADK session SQLite database path relative to repository root."""
+        candidate = Path(self.ai_sessions_db_path)
+        if candidate.is_absolute():
+            return candidate
+        return REPO_ROOT / candidate
+
+    @property
+    def has_valid_gemini_credentials(self) -> bool:
+        """Return True when a non-placeholder Gemini API key is configured."""
+        key = (self.google_api_key or "").strip()
+        return bool(key) and "REPLACE_WITH" not in key
 
 
 def validate_jwt_secret(secret: str) -> str:

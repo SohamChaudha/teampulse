@@ -5,6 +5,7 @@ import {
   queryTeamInsights,
 } from '../api/aiApi.js';
 import { listTeamPlayers } from '../api/playersApi.js';
+import AiAssistantPanel from '../components/ai/AiAssistantPanel.jsx';
 import PlayerAnalysisPanel from '../components/ai/PlayerAnalysisPanel.jsx';
 import TeamInsightsPanel from '../components/ai/TeamInsightsPanel.jsx';
 import EmptyState from '../components/ui/EmptyState.jsx';
@@ -103,6 +104,8 @@ export default function AiCoachPage() {
           </p>
         </div>
       </div>
+
+      <AiAssistantPanel teamId={activeTeamId} teamName={activeTeam?.name} user={user} />
 
       {playersError && (
         <ErrorBanner error={playersError} pendingPhase="Phase 3" pendingFeature="Squad player lookup" />

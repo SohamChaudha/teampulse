@@ -4,6 +4,9 @@ from abc import ABC, abstractmethod
 from typing import Any
 
 from app.models.domain import (
+    AiConversationRecord,
+    AiMessageRecord,
+    AiPendingActionRecord,
     MatchPerformanceRecord,
     MatchRecord,
     MatchSquadRecord,
@@ -217,3 +220,62 @@ class TrainingRepository(ABC):
         start_date: str | None = None,
         end_date: str | None = None,
     ) -> list[dict[str, Any]]: ...
+
+
+class AiRepository(ABC):
+    """Persistence interface for AI conversations, messages, and confirmation-gated actions."""
+
+    @abstractmethod
+    def create_conversation(self, conv: AiConversationRecord) -> AiConversationRecord: ...
+
+    @abstractmethod
+    def get_conversation(
+        self, conversation_id: str, *, include_deleted: bool = False
+    ) -> AiConversationRecord | None: ...
+
+    @abstractmethod
+    def list_conversations(
+        self, user_id: str, *, team_id: str | None = None
+    ) -> list[AiConversationRecord]: ...
+
+    @abstractmethod
+    def touch_conversation(self, conversation_id: str, *, updated_at: str) -> None: ...
+
+    @abstractmethod
+    def soft_delete_conversation(self, conversation_id: str, *, now_iso: str) -> bool: ...
+
+    @abstractmethod
+    def add_message(self, msg: AiMessageRecord) -> AiMessageRecord: ...
+
+    @abstractmethod
+    def list_messages(self, conversation_id: str, *, limit: int = 50) -> list[AiMessageRecord]: ...
+
+    @abstractmethod
+    def create_pending_action(self, action: AiPendingActionRecord) -> AiPendingActionRecord: ...
+
+    @abstractmethod
+    def get_pending_action(self, action_id: str) -> AiPendingActionRecord | None: ...
+
+    @abstractmethod
+    def list_pending_actions(self, conversation_id: str) -> list[AiPendingActionRecord]: ...
+
+    @abstractmethod
+    def claim_pending_action_for_execution(
+        self, action_id: str, *, user_id: str, now_iso: str
+    ) -> tuple[str, AiPendingActionRecord | None]: ...
+
+    @abstractmethod
+    def complete_pending_action(
+        self,
+        action_id: str,
+        *,
+        status: str,
+        resolved_at: str,
+        result: dict[str, Any] | None = None,
+        error_message: str | None = None,
+    ) -> AiPendingActionRecord | None: ...
+
+    @abstractmethod
+    def reject_pending_action(
+        self, action_id: str, *, user_id: str, now_iso: str
+    ) -> tuple[str, AiPendingActionRecord | None]: ...

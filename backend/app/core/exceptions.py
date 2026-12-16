@@ -61,6 +61,20 @@ class RateLimitError(AppError):
         )
 
 
+class ServiceUnavailableError(AppError):
+    """Raised when an external AI provider or dependency is not configured or unreachable."""
+
+    def __init__(self, message: str = "Service is temporarily unavailable."):
+        super().__init__(message=message, status_code=503)
+
+
+class GatewayTimeoutError(AppError):
+    """Raised when an upstream AI execution exceeds the configured time budget."""
+
+    def __init__(self, message: str = "AI assistant request timed out. Please try again."):
+        super().__init__(message=message, status_code=504)
+
+
 def register_exception_handlers(app: FastAPI) -> None:
     """Attach safe, consistent exception handlers to the FastAPI application."""
 

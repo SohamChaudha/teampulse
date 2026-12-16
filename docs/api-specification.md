@@ -71,7 +71,20 @@ Base prefix for application endpoints: `/api/v1`
 | `GET` | `/api/v1/training/sessions/{session_id}/attendance` | View session attendance roster | Team Member, `admin` |
 | `GET` | `/api/v1/players/{player_id}/attendance` | View player attendance history & percentage | Team `manager`, `coach`, `admin`, Self (`player`) |
 
-## 8. AI Agent (`/api/v1/ai`)
+## 8. AI Agent & Assistant (`/api/v1/ai`)
+
+### Phase 5 — Conversational ADK Assistant & Confirmation (Implemented)
+| Method | Endpoint | Purpose | Allowed Roles |
+| :--- | :--- | :--- | :--- |
+| `POST` | `/api/v1/ai/conversations` | Create team-scoped AI conversation (`team_id`, optional `title`, IANA `timezone`) | Team Member, `admin` (+ CSRF) |
+| `GET` | `/api/v1/ai/conversations` | List caller's own active conversations (`?team_id=...`) | Authenticated (Owner-only) |
+| `GET` | `/api/v1/ai/conversations/{conversation_id}` | Get messages, structured tool outputs, and pending/resolved actions | Owner + Active Team Member |
+| `POST` | `/api/v1/ai/conversations/{conversation_id}/messages` | Send chat message to ADK assistant; returns reply & any pending action | Owner + Team Member (+ CSRF + Rate Limit) |
+| `DELETE` | `/api/v1/ai/conversations/{conversation_id}` | Delete conversation and expire pending proposals | Owner (+ CSRF) |
+| `POST` | `/api/v1/ai/actions/{action_id}/confirm` | Atomically confirm & execute pending match/training proposal | Owner + Live Role/Team Recheck (+ CSRF) |
+| `POST` | `/api/v1/ai/actions/{action_id}/reject` | Reject/cancel pending proposal without mutating domain records | Owner (+ CSRF) |
+
+### Phase 6 — Personalized AI Performance Analysis & Insights (Pending Phase 6)
 | Method | Endpoint | Purpose | Allowed Roles |
 | :--- | :--- | :--- | :--- |
 | `POST` | `/api/v1/ai/players/{player_id}/analyze` | Generate AI performance analysis & training plan | Team `manager`, `admin` |
