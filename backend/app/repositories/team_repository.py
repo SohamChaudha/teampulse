@@ -76,8 +76,9 @@ class SqliteTeamRepository(TeamRepository):
             for coach_id in team.coach_user_ids:
                 conn.execute(
                     """
-                    INSERT OR IGNORE INTO team_memberships (team_id, user_id, member_role, created_at)
+                    INSERT INTO team_memberships (team_id, user_id, member_role, created_at)
                     VALUES (?, ?, 'coach', ?)
+                    ON CONFLICT (team_id, user_id) DO UPDATE SET member_role = 'coach'
                     """,
                     (team.team_id, coach_id, team.created_at),
                 )
@@ -146,8 +147,9 @@ class SqliteTeamRepository(TeamRepository):
                 for coach_id in updates["coach_user_ids"]:
                     conn.execute(
                         """
-                        INSERT OR IGNORE INTO team_memberships (team_id, user_id, member_role, created_at)
+                        INSERT INTO team_memberships (team_id, user_id, member_role, created_at)
                         VALUES (?, ?, 'coach', ?)
+                        ON CONFLICT (team_id, user_id) DO UPDATE SET member_role = 'coach'
                         """,
                         (team_id, coach_id, now),
                     )

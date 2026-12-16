@@ -7,6 +7,7 @@ import {
   removeOrArchivePlayer,
   updatePlayer,
 } from '../api/playersApi.js';
+import { listUsers } from '../api/usersApi.js';
 import PlayerFilters from '../components/players/PlayerFilters.jsx';
 import PlayerFormModal from '../components/players/PlayerFormModal.jsx';
 import Badge from '../components/ui/Badge.jsx';
@@ -31,6 +32,7 @@ export default function PlayersPage() {
   const { user } = useAuth();
   const { activeTeamId, activeTeam } = useTeam();
   const [players, setPlayers] = useState([]);
+  const [playerUsers, setPlayerUsers] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [actionError, setActionError] = useState(null);
@@ -62,9 +64,25 @@ export default function PlayersPage() {
     }
   }, [activeTeamId]);
 
+  const loadPlayerUsers = useCallback(async () => {
+    if (!allowFullCrud || !modalOpen) {
+      return;
+    }
+    try {
+      const accounts = await listUsers({ role: 'player' });
+      setPlayerUsers(accounts);
+    } catch {
+      setPlayerUsers([]);
+    }
+  }, [allowFullCrud, modalOpen]);
+
   useEffect(() => {
     loadPlayers();
   }, [loadPlayers]);
+
+  useEffect(() => {
+    loadPlayerUsers();
+  }, [loadPlayerUsers]);
 
   const filteredPlayers = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -91,7 +109,7 @@ export default function PlayersPage() {
     } else {
       await createPlayer(activeTeamId, payload);
     }
-    await loadPlayers();
+    await Promise.all([loadPlayers(), loadPlayerUsers()]);
   };
 
   const handleConfirmRemoveOrArchive = async () => {
@@ -226,6 +244,7 @@ export default function PlayersPage() {
         isOpen={modalOpen}
         initialPlayer={editingPlayer}
         statusOnly={Boolean(editingPlayer && !allowFullCrud && allowStatusEdit)}
+        playerUsers={playerUsers}
         onClose={() => setModalOpen(false)}
         onSubmit={handleSavePlayer}
       />

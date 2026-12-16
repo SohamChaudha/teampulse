@@ -34,6 +34,33 @@ class TeamService:
         self._team_repo = team_repo
         self._user_repo = user_repo
 
+    def _validate_manager(self, manager_user_id: str) -> str:
+        target_mgr = self._user_repo.get_by_id(manager_user_id)
+        if not target_mgr:
+            raise NotFoundError("Assigned manager user not found.")
+        if not target_mgr.is_active:
+            raise ValidationDomainError("Assigned manager user account is inactive.")
+        if target_mgr.role not in {UserRole.ADMIN, UserRole.MANAGER}:
+            raise ValidationDomainError("Assigned user must hold the manager or admin role.")
+        return target_mgr.user_id
+
+    def _validate_coaches(self, coach_user_ids: list[str], *, manager_id: str) -> list[str]:
+        validated_coaches: list[str] = []
+        for coach_id in dict.fromkeys(coach_user_ids):
+            if coach_id == manager_id:
+                raise ValidationDomainError(
+                    "Team manager already holds management permissions and cannot also be assigned as coach."
+                )
+            coach = self._user_repo.get_by_id(coach_id)
+            if not coach:
+                raise NotFoundError("Assigned coach user not found.")
+            if not coach.is_active:
+                raise ValidationDomainError("Assigned coach user account is inactive.")
+            if coach.role not in {UserRole.COACH, UserRole.MANAGER, UserRole.ADMIN}:
+                raise ValidationDomainError("Assigned coach user must hold coach, manager, or admin role.")
+            validated_coaches.append(coach_id)
+        return validated_coaches
+
     def create_team(self, payload: TeamCreate, *, current_user: UserRecord) -> TeamResponse:
         """Create a cricket team; only Admins may designate a different manager."""
         if current_user.role not in {UserRole.ADMIN, UserRole.MANAGER}:
@@ -43,12 +70,9 @@ class TeamService:
         if payload.manager_user_id and payload.manager_user_id != current_user.user_id:
             if current_user.role != UserRole.ADMIN:
                 raise AuthorizationError("Only admins can assign another user as team manager.")
-            target_mgr = self._user_repo.get_by_id(payload.manager_user_id)
-            if not target_mgr:
-                raise NotFoundError("Assigned manager user not found.")
-            if target_mgr.role not in {UserRole.ADMIN, UserRole.MANAGER}:
-                raise ValidationDomainError("Assigned user must hold the manager or admin role.")
-            manager_id = target_mgr.user_id
+            manager_id = self._validate_manager(payload.manager_user_id)
+
+        validated_coaches = self._validate_coaches(payload.coach_user_ids, manager_id=manager_id)
 
         now = datetime.now(timezone.utc).isoformat()
         team = TeamRecord(
@@ -58,7 +82,7 @@ class TeamService:
             sport_type="cricket",
             age_group_or_division=clean_optional_text(payload.age_group_or_division),
             manager_user_id=manager_id,
-            coach_user_ids=[],
+            coach_user_ids=validated_coaches,
             season=clean_optional_text(payload.season),
             created_at=now,
             updated_at=now,
@@ -107,25 +131,16 @@ class TeamService:
             if opt_field in updates:
                 updates[opt_field] = clean_optional_text(updates[opt_field])
 
+        next_manager_id = team.manager_user_id
         if "manager_user_id" in updates and updates["manager_user_id"] is not None:
             if updates["manager_user_id"] != team.manager_user_id and current_user.role != UserRole.ADMIN:
                 raise AuthorizationError("Only admins can reassign team managers.")
-            mgr = self._user_repo.get_by_id(updates["manager_user_id"])
-            if not mgr:
-                raise NotFoundError("Assigned manager user not found.")
-            if mgr.role not in {UserRole.ADMIN, UserRole.MANAGER}:
-                raise ValidationDomainError("Assigned manager must hold the manager or admin role.")
+            next_manager_id = self._validate_manager(updates["manager_user_id"])
 
         if "coach_user_ids" in updates and updates["coach_user_ids"] is not None:
-            validated_coaches: list[str] = []
-            for coach_id in dict.fromkeys(updates["coach_user_ids"]):
-                coach = self._user_repo.get_by_id(coach_id)
-                if not coach:
-                    raise NotFoundError("Assigned coach user not found.")
-                if coach.role not in {UserRole.COACH, UserRole.MANAGER, UserRole.ADMIN}:
-                    raise ValidationDomainError("Assigned coach user must hold coach, manager, or admin role.")
-                validated_coaches.append(coach_id)
-            updates["coach_user_ids"] = validated_coaches
+            updates["coach_user_ids"] = self._validate_coaches(
+                updates["coach_user_ids"], manager_id=next_manager_id
+            )
 
         updated = self._team_repo.update_team(team_id, updates)
         if not updated:

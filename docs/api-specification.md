@@ -23,13 +23,14 @@ Base prefix for application endpoints: `/api/v1`
 | `POST` | `/api/v1/auth/logout` | Revoke refresh `jti` and clear auth/CSRF cookies | Authenticated + CSRF |
 | `GET` | `/api/v1/auth/me` | Return current user profile, role, and `team_ids` | Authenticated |
 
-## 3. Teams (`/api/v1/teams`)
+## 3. Users & Teams (`/api/v1/users`, `/api/v1/teams`)
 | Method | Endpoint | Purpose | Allowed Roles |
 | :--- | :--- | :--- | :--- |
-| `POST` | `/api/v1/teams` | Create a cricket team | `admin`, `manager` |
+| `GET` | `/api/v1/users` | List active user accounts by `role` (`admin` sees all roles; `manager` scoped to `coach` and `player`) | `admin`, `manager` |
+| `POST` | `/api/v1/teams` | Create a cricket team (with optional `manager_user_id` and `coach_user_ids`) | `admin`, `manager` |
 | `GET` | `/api/v1/teams` | List accessible teams | Authenticated |
 | `GET` | `/api/v1/teams/{team_id}` | Get team metadata | Team Member, `admin` |
-| `PUT` | `/api/v1/teams/{team_id}` | Update team metadata | Team `manager`, `admin` |
+| `PUT` | `/api/v1/teams/{team_id}` | Update team metadata, `manager_user_id` (`admin` only), and `coach_user_ids` | Team `manager`, `admin` |
 
 ## 4. Players
 | Method | Endpoint | Purpose | Allowed Roles |

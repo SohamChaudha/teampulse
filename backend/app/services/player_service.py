@@ -3,7 +3,12 @@
 from datetime import datetime, timezone
 import uuid
 
-from app.core.exceptions import AuthorizationError, NotFoundError
+from app.core.exceptions import (
+    AuthorizationError,
+    ConflictError,
+    NotFoundError,
+    ValidationDomainError,
+)
 from app.core.logging import audit_log
 from app.models.domain import (
     PlayerRecord,
@@ -70,22 +75,35 @@ class PlayerService:
             raise AuthorizationError("Only an admin or the team manager can modify squad players.")
         return team
 
+    def _validate_linked_user(
+        self, linked_user_id: str, *, current_player_id: str | None = None
+    ) -> UserRecord:
+        linked_user = self._user_repo.get_by_id(linked_user_id)
+        if not linked_user:
+            raise NotFoundError("Linked user account not found.")
+        if not linked_user.is_active:
+            raise ValidationDomainError("Linked user account is inactive.")
+        if linked_user.role != UserRole.PLAYER:
+            raise ValidationDomainError("Only users with the player role can be linked to a player profile.")
+        if linked_user.player_id and linked_user.player_id != current_player_id:
+            raise ConflictError("This user account is already linked to another player profile.")
+        return linked_user
+
     def create_player(
         self, team_id: str, payload: PlayerCreate, *, current_user: UserRecord
     ) -> PlayerResponse:
         """Create a cricket player inside the specified team."""
         self._require_team_manager(team_id, current_user)
 
-        if payload.linked_user_id:
-            linked_user = self._user_repo.get_by_id(payload.linked_user_id)
-            if not linked_user:
-                raise NotFoundError("Linked user account not found.")
+        linked_user_id = clean_optional_text(payload.linked_user_id)
+        if linked_user_id:
+            self._validate_linked_user(linked_user_id)
 
         now = datetime.now(timezone.utc).isoformat()
         player = PlayerRecord(
             player_id=str(uuid.uuid4()),
             team_id=team_id,
-            linked_user_id=payload.linked_user_id,
+            linked_user_id=linked_user_id,
             sport_type="cricket",
             full_name=clean_text(payload.full_name),
             jersey_number=payload.jersey_number,
@@ -101,9 +119,9 @@ class PlayerService:
             updated_at=now,
         )
         created = self._player_repo.create_player(player)
-        if payload.linked_user_id:
+        if linked_user_id:
             self._user_repo.link_player_profile(
-                payload.linked_user_id, player_id=created.player_id, team_id=team_id
+                linked_user_id, player_id=created.player_id, team_id=team_id
             )
         audit_log(
             "player_created",
@@ -178,19 +196,27 @@ class PlayerService:
         for opt_field in ("batting_style", "bowling_style"):
             if opt_field in updates:
                 updates[opt_field] = clean_optional_text(updates[opt_field])
-        if "linked_user_id" in updates and updates["linked_user_id"]:
-            linked_user = self._user_repo.get_by_id(updates["linked_user_id"])
-            if not linked_user:
-                raise NotFoundError("Linked user account not found.")
+
+        prev_linked_user_id = player.linked_user_id
+        link_changed = "linked_user_id" in updates
+        next_linked_user_id: str | None = None
+        if link_changed:
+            next_linked_user_id = clean_optional_text(updates["linked_user_id"])
+            updates["linked_user_id"] = next_linked_user_id
+            if next_linked_user_id:
+                self._validate_linked_user(next_linked_user_id, current_player_id=player_id)
 
         updated = self._player_repo.update_player(player_id, updates)
         if not updated:
             raise NotFoundError("Player not found.")
 
-        if updates.get("linked_user_id"):
-            self._user_repo.link_player_profile(
-                updates["linked_user_id"], player_id=player_id, team_id=player.team_id
-            )
+        if link_changed:
+            if prev_linked_user_id and prev_linked_user_id != next_linked_user_id:
+                self._user_repo.unlink_player_profile(prev_linked_user_id, team_id=player.team_id)
+            if next_linked_user_id:
+                self._user_repo.link_player_profile(
+                    next_linked_user_id, player_id=player_id, team_id=player.team_id
+                )
 
         audit_log(
             "player_updated",

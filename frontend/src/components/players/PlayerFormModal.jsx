@@ -13,12 +13,14 @@ const EMPTY_FORM = {
   batting_style: 'Right-hand bat',
   bowling_style: 'None',
   status: 'active',
+  linked_user_id: '',
 };
 
 export default function PlayerFormModal({
   isOpen,
   initialPlayer,
   statusOnly = false,
+  playerUsers = [],
   onClose,
   onSubmit,
 }) {
@@ -37,6 +39,7 @@ export default function PlayerFormModal({
         batting_style: initialPlayer.batting_style || 'Right-hand bat',
         bowling_style: initialPlayer.bowling_style || 'None',
         status: initialPlayer.status || 'active',
+        linked_user_id: initialPlayer.linked_user_id || '',
       });
     } else {
       setValues(EMPTY_FORM);
@@ -48,6 +51,13 @@ export default function PlayerFormModal({
   const handleChange = (field) => (e) => {
     setValues((prev) => ({ ...prev, [field]: e.target.value }));
   };
+
+  const eligibleUsers = playerUsers.filter(
+    (u) =>
+      !u.player_id ||
+      u.player_id === initialPlayer?.player_id ||
+      u.user_id === initialPlayer?.linked_user_id,
+  );
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -71,6 +81,7 @@ export default function PlayerFormModal({
             batting_style: values.batting_style.trim(),
             bowling_style: values.bowling_style.trim(),
             status: values.status,
+            linked_user_id: values.linked_user_id || null,
           };
       await onSubmit(payload);
       onClose();
@@ -180,6 +191,28 @@ export default function PlayerFormModal({
             <option value="inactive">Inactive</option>
           </select>
         </FormField>
+
+        {!statusOnly && (
+          <FormField
+            label="Linked Player User Account (Optional)"
+            htmlFor="player-linked-user"
+            helpText="Associates a registered Player user account with this cricket profile for team access and personal stats."
+          >
+            <select
+              id="player-linked-user"
+              className="form-select"
+              value={values.linked_user_id}
+              onChange={handleChange('linked_user_id')}
+            >
+              <option value="">Not linked to a user account</option>
+              {eligibleUsers.map((u) => (
+                <option key={u.user_id} value={u.user_id}>
+                  {u.full_name} ({u.email})
+                </option>
+              ))}
+            </select>
+          </FormField>
+        )}
 
         <div className="row-wrap" style={{ justifyContent: 'flex-end', marginTop: 'var(--space-4)' }}>
           <Button variant="secondary" onClick={onClose} disabled={saving}>

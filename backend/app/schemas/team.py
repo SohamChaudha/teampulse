@@ -15,6 +15,7 @@ class TeamCreate(BaseModel):
     age_group_or_division: str | None = Field(default=None, max_length=80)
     season: str | None = Field(default=None, max_length=40)
     manager_user_id: str | None = Field(default=None, max_length=64)
+    coach_user_ids: list[str] = Field(default_factory=list)
 
 
 class TeamUpdate(BaseModel):
@@ -28,6 +29,7 @@ class TeamUpdate(BaseModel):
     age_group_or_division: str | None = Field(default=None, max_length=80)
     season: str | None = Field(default=None, max_length=40)
     manager_user_id: str | None = Field(default=None, max_length=64)
+    coach_user_ids: list[str] = Field(default_factory=list)
     coach_user_ids: list[str] | None = None
 
 

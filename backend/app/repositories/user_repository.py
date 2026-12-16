@@ -78,6 +78,25 @@ class SqliteUserRepository(UserRepository):
                 return None
             return self._row_to_user(conn, row)
 
+    def list_users(
+        self, *, role: str | None = None, is_active: bool | None = None
+    ) -> list[UserRecord]:
+        where_clauses: list[str] = []
+        params: list[object] = []
+        if role is not None:
+            where_clauses.append("role = ?")
+            params.append(role)
+        if is_active is not None:
+            where_clauses.append("is_active = ?")
+            params.append(int(is_active))
+        where_sql = f"WHERE {' AND '.join(where_clauses)}" if where_clauses else ""
+        with self._db.connect() as conn:
+            rows = conn.execute(
+                f"SELECT * FROM users {where_sql} ORDER BY full_name COLLATE NOCASE ASC",
+                params,
+            ).fetchall()
+            return [self._row_to_user(conn, row) for row in rows]
+
     def update_role_and_status(
         self,
         user_id: str,
@@ -108,11 +127,30 @@ class SqliteUserRepository(UserRepository):
             )
             conn.execute(
                 """
-                INSERT OR IGNORE INTO team_memberships (team_id, user_id, member_role, created_at)
+                INSERT INTO team_memberships (team_id, user_id, member_role, created_at)
                 VALUES (?, ?, 'player', ?)
+                ON CONFLICT (team_id, user_id) DO UPDATE SET member_role = excluded.member_role
                 """,
                 (team_id, user_id, now),
             )
+
+    def unlink_player_profile(self, user_id: str, *, team_id: str | None = None) -> None:
+        now = datetime.now(timezone.utc).isoformat()
+        with self._db.connect() as conn:
+            conn.execute(
+                "UPDATE users SET player_id = NULL, updated_at = ? WHERE user_id = ?",
+                (now, user_id),
+            )
+            if team_id:
+                conn.execute(
+                    "DELETE FROM team_memberships WHERE team_id = ? AND user_id = ? AND member_role = 'player'",
+                    (team_id, user_id),
+                )
+            else:
+                conn.execute(
+                    "DELETE FROM team_memberships WHERE user_id = ? AND member_role = 'player'",
+                    (user_id,),
+                )
 
     def save_refresh_session(self, session: RefreshSessionRecord) -> None:
         with self._db.connect() as conn:
