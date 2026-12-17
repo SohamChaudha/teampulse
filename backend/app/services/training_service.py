@@ -18,8 +18,12 @@ from app.models.domain import (
     UserRecord,
     UserRole,
 )
-from app.repositories.base import PlayerRepository, TeamRepository, UserRepository
-from app.repositories.training_repository import SqliteTrainingRepository
+from app.repositories.base import (
+    PlayerRepository,
+    TeamRepository,
+    TrainingRepository,
+    UserRepository,
+)
 from app.schemas.training import (
     AttendanceBulkUpdate,
     AttendanceRecordResponse,
@@ -70,7 +74,7 @@ class TrainingService:
 
     def __init__(
         self,
-        training_repo: SqliteTrainingRepository,
+        training_repo: TrainingRepository,
         team_repo: TeamRepository,
         player_repo: PlayerRepository,
         user_repo: UserRepository,
@@ -140,10 +144,10 @@ class TrainingService:
                 )
         return player_ids
 
-    def create_session(
+    def prepare_session_record(
         self, team_id: str, payload: TrainingSessionCreate, *, current_user: UserRecord
-    ) -> TrainingSessionResponse:
-        """Schedule a training session after transactional conflict checks."""
+    ) -> tuple[TrainingSessionRecord, list[str] | None]:
+        """Validate session writer/coach/participants and build a TrainingSessionRecord."""
         self._require_training_writer(team_id, current_user)
         self._validate_coach(team_id, payload.coach_user_id)
         participants = self._validate_participants(team_id, payload.participant_player_ids)
@@ -167,19 +171,18 @@ class TrainingService:
             created_at=now,
             updated_at=now,
         )
+        return record, participants
 
-        with self._training_repo.db.connect(immediate=True) as conn:
-            self._scheduling.assert_no_conflicts(
-                conn,
-                team_ids=[team_id],
-                venue=clean_venue,
-                start_time=start_iso,
-                end_time=end_iso,
-                player_ids=participants,
-            )
-            created = self._training_repo.insert_session_conn(
-                conn, record, participant_player_ids=participants
-            )
+    def create_session(
+        self, team_id: str, payload: TrainingSessionCreate, *, current_user: UserRecord
+    ) -> TrainingSessionResponse:
+        """Schedule a training session after transactional conflict checks."""
+        record, participants = self.prepare_session_record(
+            team_id, payload, current_user=current_user
+        )
+        created = self._training_repo.create_session_checked(
+            record, participant_player_ids=participants
+        )
 
         audit_log(
             "training_session_created",
@@ -268,27 +271,16 @@ class TrainingService:
             updates["description"] = clean_optional_text(updates["description"])
 
         next_venue = updates.get("venue", existing.venue)
-        with self._training_repo.db.connect(immediate=True) as conn:
-            if next_status != SessionStatus.CANCELLED:
-                check_players = validated_participants
-                if check_players is None:
-                    rows = conn.execute(
-                        "SELECT player_id FROM training_attendance WHERE session_id = ? AND is_scheduled = 1",
-                        (session_id,),
-                    ).fetchall()
-                    check_players = [r["player_id"] for r in rows]
-                self._scheduling.assert_no_conflicts(
-                    conn,
-                    team_ids=[existing.team_id],
-                    venue=next_venue,
-                    start_time=next_start,
-                    end_time=next_end,
-                    player_ids=check_players or None,
-                    exclude_session_id=session_id,
-                )
-            updated = self._training_repo.update_session_conn(
-                conn, session_id, updates, participant_player_ids=validated_participants
-            )
+        updated = self._training_repo.update_session_checked(
+            session_id,
+            updates,
+            participant_player_ids=validated_participants,
+            team_id=existing.team_id,
+            venue_to_check=next_venue,
+            start_time=next_start,
+            end_time=next_end,
+            check_conflicts=(next_status != SessionStatus.CANCELLED),
+        )
 
         if not updated:
             raise NotFoundError("Training session not found.")

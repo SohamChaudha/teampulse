@@ -14,6 +14,7 @@ from app.models.domain import (
 )
 from app.repositories.base import MatchRepository
 from app.repositories.sqlite_db import SqliteDatabase
+from app.services.scheduling_service import SchedulingService
 
 _ALLOWED_MATCH_FIELDS = {
     "opponent_name",
@@ -39,8 +40,13 @@ _ALLOWED_MATCH_FIELDS = {
 class SqliteMatchRepository(MatchRepository):
     """Persist cricket matches, match squads, and atomic conflict-checked updates."""
 
-    def __init__(self, db: SqliteDatabase) -> None:
+    def __init__(
+        self,
+        db: SqliteDatabase,
+        scheduling_service: SchedulingService | None = None,
+    ) -> None:
         self._db = db
+        self._scheduling = scheduling_service or SchedulingService()
 
     @property
     def db(self) -> SqliteDatabase:
@@ -228,4 +234,85 @@ class SqliteMatchRepository(MatchRepository):
         self, match_id: str, members: list[MatchSquadRecord]
     ) -> list[MatchSquadRecord]:
         with self._db.connect(immediate=True) as conn:
+            return self.replace_squad_conn(conn, match_id, members)
+
+    def check_schedule_conflicts(
+        self,
+        *,
+        team_ids: list[str],
+        venue: str | None,
+        start_time: str,
+        end_time: str,
+        player_ids: list[str] | None = None,
+        exclude_match_id: str | None = None,
+        exclude_session_id: str | None = None,
+    ) -> None:
+        with self._db.connect() as conn:
+            self._scheduling.assert_no_conflicts(
+                conn,
+                team_ids=team_ids,
+                venue=venue,
+                start_time=start_time,
+                end_time=end_time,
+                player_ids=player_ids,
+                exclude_match_id=exclude_match_id,
+                exclude_session_id=exclude_session_id,
+            )
+
+    def create_match_checked(self, match: MatchRecord) -> MatchRecord:
+        teams_to_check = [match.team_id] + ([match.opponent_team_id] if match.opponent_team_id else [])
+        with self._db.connect(immediate=True) as conn:
+            self._scheduling.assert_no_conflicts(
+                conn,
+                team_ids=teams_to_check,
+                venue=match.venue,
+                start_time=match.start_time,
+                end_time=match.end_time,
+            )
+            return self.insert_match_conn(conn, match)
+
+    def update_match_checked(
+        self,
+        match_id: str,
+        updates: dict[str, Any],
+        *,
+        teams_to_check: list[str],
+        venue_to_check: str | None,
+        start_time: str,
+        end_time: str,
+        check_conflicts: bool = True,
+    ) -> MatchRecord | None:
+        with self._db.connect(immediate=True) as conn:
+            if check_conflicts:
+                squad_ids = [s.player_id for s in self.get_squad_conn(conn, match_id)]
+                self._scheduling.assert_no_conflicts(
+                    conn,
+                    team_ids=teams_to_check,
+                    venue=venue_to_check,
+                    start_time=start_time,
+                    end_time=end_time,
+                    player_ids=squad_ids or None,
+                    exclude_match_id=match_id,
+                )
+            return self.update_match_conn(conn, match_id, updates)
+
+    def replace_squad_checked(
+        self,
+        match_id: str,
+        members: list[MatchSquadRecord],
+        *,
+        start_time: str,
+        end_time: str,
+    ) -> list[MatchSquadRecord]:
+        player_ids = [m.player_id for m in members]
+        with self._db.connect(immediate=True) as conn:
+            self._scheduling.assert_no_conflicts(
+                conn,
+                team_ids=[],
+                venue=None,
+                start_time=start_time,
+                end_time=end_time,
+                player_ids=player_ids,
+                exclude_match_id=match_id,
+            )
             return self.replace_squad_conn(conn, match_id, members)

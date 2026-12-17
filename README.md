@@ -167,6 +167,21 @@ uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 
 Verify `http://localhost:8000/health` returns `{"status": "ok", ...}` and OpenAPI docs load at `http://localhost:8000/docs`.
 
+### 2b. AWS DynamoDB Backend & Live Verification (Phases 7.7 & 7.8)
+
+TeamPulse defaults to `DATABASE_BACKEND=sqlite`. To run against AWS DynamoDB (`ap-southeast-2`, 9 provisioned `teampulse_*` tables):
+
+- Local development with `aws login`: install pinned dependencies (`pip install -r backend/requirements.txt`, which includes `botocore[crt]` / `awscrt`), ensure `aws login --profile teampulse` is active, and set `DATABASE_BACKEND=dynamodb`, `AWS_REGION=ap-southeast-2`, and `AWS_PROFILE=teampulse` in `.env`.
+- AWS EC2 deployment (Phase 10): leave `AWS_PROFILE` unset/empty so Boto3 uses the EC2 Instance Profile IAM role automatically.
+
+```bash
+# Run DynamoDB repository unit & dual-backend contract parity tests (offline)
+pytest tests/test_dynamodb_repositories.py tests/test_repository_contracts.py -v
+
+# Opt-in live AWS Sydney connectivity + isolated synthetic roundtrip (requires active teampulse session)
+RUN_LIVE_DYNAMODB_TESTS=1 pytest tests/test_dynamodb_connectivity.py tests/test_repository_contracts.py -v
+```
+
 ### 3. Frontend Tests, Dev Server & Build
 
 Inside `frontend/`:

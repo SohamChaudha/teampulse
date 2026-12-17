@@ -13,6 +13,7 @@ from app.models.domain import (
 )
 from app.repositories.base import TrainingRepository
 from app.repositories.sqlite_db import SqliteDatabase
+from app.services.scheduling_service import SchedulingService
 
 _ALLOWED_SESSION_FIELDS = {
     "title",
@@ -29,8 +30,13 @@ _ALLOWED_SESSION_FIELDS = {
 class SqliteTrainingRepository(TrainingRepository):
     """Persist training sessions, scheduled participation, and actual attendance."""
 
-    def __init__(self, db: SqliteDatabase) -> None:
+    def __init__(
+        self,
+        db: SqliteDatabase,
+        scheduling_service: SchedulingService | None = None,
+    ) -> None:
         self._db = db
+        self._scheduling = scheduling_service or SchedulingService()
 
     @property
     def db(self) -> SqliteDatabase:
@@ -298,3 +304,64 @@ class SqliteTrainingRepository(TrainingRepository):
                 params,
             ).fetchall()
             return [dict(r) for r in rows]
+
+    def get_scheduled_player_ids(self, session_id: str) -> list[str]:
+        with self._db.connect() as conn:
+            rows = conn.execute(
+                "SELECT player_id FROM training_attendance WHERE session_id = ? AND is_scheduled = 1",
+                (session_id,),
+            ).fetchall()
+            return [r["player_id"] for r in rows]
+
+    def create_session_checked(
+        self,
+        session: TrainingSessionRecord,
+        *,
+        participant_player_ids: list[str] | None = None,
+    ) -> TrainingSessionRecord:
+        with self._db.connect(immediate=True) as conn:
+            self._scheduling.assert_no_conflicts(
+                conn,
+                team_ids=[session.team_id],
+                venue=session.venue,
+                start_time=session.start_time,
+                end_time=session.end_time,
+                player_ids=participant_player_ids,
+            )
+            return self.insert_session_conn(
+                conn, session, participant_player_ids=participant_player_ids
+            )
+
+    def update_session_checked(
+        self,
+        session_id: str,
+        updates: dict[str, Any],
+        *,
+        participant_player_ids: list[str] | None = None,
+        team_id: str,
+        venue_to_check: str | None,
+        start_time: str,
+        end_time: str,
+        check_conflicts: bool = True,
+    ) -> TrainingSessionRecord | None:
+        with self._db.connect(immediate=True) as conn:
+            if check_conflicts:
+                check_players = participant_player_ids
+                if check_players is None:
+                    rows = conn.execute(
+                        "SELECT player_id FROM training_attendance WHERE session_id = ? AND is_scheduled = 1",
+                        (session_id,),
+                    ).fetchall()
+                    check_players = [r["player_id"] for r in rows]
+                self._scheduling.assert_no_conflicts(
+                    conn,
+                    team_ids=[team_id],
+                    venue=venue_to_check,
+                    start_time=start_time,
+                    end_time=end_time,
+                    player_ids=check_players or None,
+                    exclude_session_id=session_id,
+                )
+            return self.update_session_conn(
+                conn, session_id, updates, participant_player_ids=participant_player_ids
+            )

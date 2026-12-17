@@ -297,15 +297,13 @@ def propose_schedule_training_plan(
     participants = (
         [plan.player_id] if plan.target_type == "player" and plan.player_id else list(plan.target_player_ids)
     )
-    with ctx.training_repo.db.connect() as conn:
-        ctx.scheduling_service.assert_no_conflicts(
-            conn,
-            team_ids=[ctx.team_id],
-            venue=clean_venue,
-            start_time=start_dt.isoformat(),
-            end_time=end_dt.isoformat(),
-            player_ids=participants,
-        )
+    ctx.match_repo.check_schedule_conflicts(
+        team_ids=[ctx.team_id],
+        venue=clean_venue,
+        start_time=start_dt.isoformat(),
+        end_time=end_dt.isoformat(),
+        player_ids=participants,
+    )
 
     schedule_dict = {
         "activity_index": activity_index,

@@ -101,15 +101,13 @@ def check_scheduling_availability(
     end_iso = end_dt.isoformat()
     team_ids = [ctx.team_id] + ([opponent_team_id] if opponent_team_id else [])
 
-    with ctx.match_repo.db.connect() as conn:
-        ctx.scheduling_service.assert_no_conflicts(
-            conn,
-            team_ids=team_ids,
-            venue=clean_venue,
-            start_time=start_iso,
-            end_time=end_iso,
-            player_ids=player_ids,
-        )
+    ctx.match_repo.check_schedule_conflicts(
+        team_ids=team_ids,
+        venue=clean_venue,
+        start_time=start_iso,
+        end_time=end_iso,
+        player_ids=player_ids,
+    )
 
     return {
         "status": "available",
@@ -165,14 +163,12 @@ def propose_schedule_match(
     end_iso = schema.utc_end_iso()
     team_ids = [ctx.team_id] + ([schema.opponent_team_id] if schema.opponent_team_id else [])
 
-    with ctx.match_repo.db.connect() as conn:
-        ctx.scheduling_service.assert_no_conflicts(
-            conn,
-            team_ids=team_ids,
-            venue=schema.venue,
-            start_time=start_iso,
-            end_time=end_iso,
-        )
+    ctx.match_repo.check_schedule_conflicts(
+        team_ids=team_ids,
+        venue=schema.venue,
+        start_time=start_iso,
+        end_time=end_iso,
+    )
 
     serialized_payload = {
         "opponent_name": schema.opponent_name,
@@ -238,15 +234,13 @@ def propose_schedule_training(
     start_iso = schema.utc_start_iso()
     end_iso = schema.utc_end_iso()
 
-    with ctx.training_repo.db.connect() as conn:
-        ctx.scheduling_service.assert_no_conflicts(
-            conn,
-            team_ids=[ctx.team_id],
-            venue=schema.venue,
-            start_time=start_iso,
-            end_time=end_iso,
-            player_ids=participants,
-        )
+    ctx.match_repo.check_schedule_conflicts(
+        team_ids=[ctx.team_id],
+        venue=schema.venue,
+        start_time=start_iso,
+        end_time=end_iso,
+        player_ids=participants,
+    )
 
     serialized_payload = {
         "title": schema.title,

@@ -1,10 +1,10 @@
 """Database and repository dependency providers."""
 
 from functools import lru_cache
+
 from fastapi import Depends
 
 from app.core.config import Settings, get_settings
-from app.repositories.ai_repository import SqliteAiRepository
 from app.repositories.base import (
     AiRepository,
     MatchRepository,
@@ -15,14 +15,13 @@ from app.repositories.base import (
     TrainingRepository,
     UserRepository,
 )
-from app.repositories.match_repository import SqliteMatchRepository
-from app.repositories.performance_repository import SqlitePerformanceRepository
-from app.repositories.player_repository import SqlitePlayerRepository
+from app.repositories.dynamodb_client import get_dynamo_manager
+from app.repositories.factory import (
+    RepositoryBundle,
+    build_dynamo_bundle,
+    build_sqlite_bundle,
+)
 from app.repositories.sqlite_db import SqliteDatabase
-from app.repositories.team_repository import SqliteTeamRepository
-from app.repositories.training_plan_repository import SqliteTrainingPlanRepository
-from app.repositories.training_repository import SqliteTrainingRepository
-from app.repositories.user_repository import SqliteUserRepository
 
 
 @lru_cache
@@ -33,49 +32,68 @@ def _get_sqlite_db(db_path: str) -> SqliteDatabase:
 
 
 def get_database(settings: Settings = Depends(get_settings)) -> SqliteDatabase:
-    """Provide initialized SQLite database instance."""
+    """Provide initialized SQLite database instance (legacy helper / SQLite test support)."""
     return _get_sqlite_db(str(settings.resolved_db_path))
 
 
-def get_user_repository(db: SqliteDatabase = Depends(get_database)) -> UserRepository:
+def get_repository_bundle(settings: Settings = Depends(get_settings)) -> RepositoryBundle:
+    """Provide unified repository bundle configured by `DATABASE_BACKEND` without mixing backends."""
+    if settings.database_backend == "dynamodb":
+        return build_dynamo_bundle(get_dynamo_manager(settings))
+    return build_sqlite_bundle(_get_sqlite_db(str(settings.resolved_db_path)))
+
+
+def get_user_repository(
+    bundle: RepositoryBundle = Depends(get_repository_bundle),
+) -> UserRepository:
     """Provide UserRepository instance."""
-    return SqliteUserRepository(db)
+    return bundle.user_repo
 
 
-def get_team_repository(db: SqliteDatabase = Depends(get_database)) -> TeamRepository:
+def get_team_repository(
+    bundle: RepositoryBundle = Depends(get_repository_bundle),
+) -> TeamRepository:
     """Provide TeamRepository instance."""
-    return SqliteTeamRepository(db)
+    return bundle.team_repo
 
 
-def get_player_repository(db: SqliteDatabase = Depends(get_database)) -> PlayerRepository:
+def get_player_repository(
+    bundle: RepositoryBundle = Depends(get_repository_bundle),
+) -> PlayerRepository:
     """Provide PlayerRepository instance."""
-    return SqlitePlayerRepository(db)
+    return bundle.player_repo
 
 
-def get_match_repository(db: SqliteDatabase = Depends(get_database)) -> MatchRepository:
+def get_match_repository(
+    bundle: RepositoryBundle = Depends(get_repository_bundle),
+) -> MatchRepository:
     """Provide MatchRepository instance."""
-    return SqliteMatchRepository(db)
+    return bundle.match_repo
 
 
 def get_performance_repository(
-    db: SqliteDatabase = Depends(get_database),
+    bundle: RepositoryBundle = Depends(get_repository_bundle),
 ) -> PerformanceRepository:
     """Provide PerformanceRepository instance."""
-    return SqlitePerformanceRepository(db)
+    return bundle.performance_repo
 
 
-def get_training_repository(db: SqliteDatabase = Depends(get_database)) -> TrainingRepository:
+def get_training_repository(
+    bundle: RepositoryBundle = Depends(get_repository_bundle),
+) -> TrainingRepository:
     """Provide TrainingRepository instance."""
-    return SqliteTrainingRepository(db)
+    return bundle.training_repo
 
 
-def get_ai_repository(db: SqliteDatabase = Depends(get_database)) -> AiRepository:
+def get_ai_repository(
+    bundle: RepositoryBundle = Depends(get_repository_bundle),
+) -> AiRepository:
     """Provide AiRepository instance."""
-    return SqliteAiRepository(db)
+    return bundle.ai_repo
 
 
 def get_training_plan_repository(
-    db: SqliteDatabase = Depends(get_database),
+    bundle: RepositoryBundle = Depends(get_repository_bundle),
 ) -> TrainingPlanRepository:
     """Provide TrainingPlanRepository instance."""
-    return SqliteTrainingPlanRepository(db)
+    return bundle.training_plan_repo

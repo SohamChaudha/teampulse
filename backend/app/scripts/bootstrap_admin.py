@@ -9,8 +9,7 @@ import uuid
 from app.core.config import get_settings
 from app.core.security import hash_password
 from app.models.domain import UserRecord, UserRole
-from app.repositories.sqlite_db import SqliteDatabase
-from app.repositories.user_repository import SqliteUserRepository
+from app.repositories.factory import build_repository_bundle
 from app.utils.sanitize import clean_text, normalize_email
 
 
@@ -21,14 +20,13 @@ def bootstrap_user(
     password: str,
     role: UserRole,
 ) -> UserRecord:
-    """Create or promote a privileged user directly in the configured local store."""
+    """Create or promote a privileged user directly in the configured database backend."""
     if len(password) < 8:
         raise ValueError("Password must be at least 8 characters long.")
 
     settings = get_settings()
-    db = SqliteDatabase(settings.resolved_db_path)
-    db.initialize()
-    user_repo = SqliteUserRepository(db)
+    bundle = build_repository_bundle(settings)
+    user_repo = bundle.user_repo
 
     normalized_email = normalize_email(email)
     existing = user_repo.get_by_email(normalized_email)

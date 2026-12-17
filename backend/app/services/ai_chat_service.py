@@ -8,6 +8,7 @@ from typing import Any
 import uuid
 from zoneinfo import ZoneInfo
 
+import anyio
 from google.adk.agents import RunConfig
 from google.adk.runners import Runner
 from google.adk.sessions.base_session_service import GetSessionConfig
@@ -40,6 +41,7 @@ from app.models.domain import (
     UserRecord,
 )
 from app.repositories.base import AiRepository, TeamRepository
+from app.repositories.factory import RepositoryBundle, build_sqlite_bundle
 from app.repositories.sqlite_db import SqliteDatabase
 from app.schemas.ai import (
     AiActionResponse,
@@ -104,18 +106,24 @@ class AiChatService:
     def __init__(
         self,
         *,
-        db: SqliteDatabase,
-        ai_repo: AiRepository,
-        team_repo: TeamRepository,
+        repo_bundle: RepositoryBundle | None = None,
+        db: SqliteDatabase | None = None,
+        ai_repo: AiRepository | None = None,
+        team_repo: TeamRepository | None = None,
         settings: Settings,
         confirmation_service: AiConfirmationService | None = None,
     ) -> None:
-        self._db = db
-        self._ai_repo = ai_repo
-        self._team_repo = team_repo
+        if repo_bundle is None and db is None:
+            raise ValueError("Either repo_bundle or db must be provided.")
+        self._bundle = repo_bundle if repo_bundle is not None else build_sqlite_bundle(db)  # type: ignore[arg-type]
+        self._ai_repo = ai_repo or self._bundle.ai_repo
+        self._team_repo = team_repo or self._bundle.team_repo
         self._settings = settings
         self._confirmation = confirmation_service or AiConfirmationService(
-            db=db, ai_repo=ai_repo, team_repo=team_repo, settings=settings
+            repo_bundle=self._bundle,
+            ai_repo=self._ai_repo,
+            team_repo=self._team_repo,
+            settings=settings,
         )
 
     def _require_team_member(self, team_id: str, current_user: UserRecord):
@@ -230,14 +238,16 @@ class AiChatService:
         self, conversation_id: str, *, current_user: UserRecord
     ) -> None:
         """Soft-delete owned conversation, expire pending actions, and purge ADK session."""
-        conv = self._ai_repo.get_conversation(conversation_id)
+        conv = await anyio.to_thread.run_sync(self._ai_repo.get_conversation, conversation_id)
         if not conv or conv.is_deleted:
             raise NotFoundError("Conversation not found.")
         if conv.user_id != current_user.user_id:
             raise AuthorizationError("You cannot delete another user's conversation.")
 
         now_iso = datetime.now(timezone.utc).isoformat()
-        self._ai_repo.soft_delete_conversation(conversation_id, now_iso=now_iso)
+        await anyio.to_thread.run_sync(
+            lambda: self._ai_repo.soft_delete_conversation(conversation_id, now_iso=now_iso)
+        )
 
         svc = self._open_session_service()
         try:
@@ -275,8 +285,10 @@ class AiChatService:
             max_attempts=self._settings.rate_limit_ai_max_attempts,
             window_seconds=self._settings.rate_limit_ai_window_seconds,
         )
-        conv = self._require_owned_conversation(conversation_id, current_user=current_user)
-        team = self._require_team_member(conv.team_id, current_user)
+        conv = await anyio.to_thread.run_sync(
+            lambda: self._require_owned_conversation(conversation_id, current_user=current_user)
+        )
+        team = await anyio.to_thread.run_sync(self._require_team_member, conv.team_id, current_user)
         cleaned_content = sanitize_prompt_input(
             raw_content, max_chars=self._settings.ai_max_message_chars
         )
@@ -284,18 +296,19 @@ class AiChatService:
         # Ensure Gemini credentials & model are valid before invoking ADK Runner
         ensure_gemini_configured(self._settings)
 
-        user_msg = self._ai_repo.add_message(
+        user_msg = await anyio.to_thread.run_sync(
+            self._ai_repo.add_message,
             AiMessageRecord(
                 message_id=str(uuid.uuid4()),
                 conversation_id=conversation_id,
                 role="user",
                 content=cleaned_content,
                 created_at=datetime.now(timezone.utc).isoformat(),
-            )
+            ),
         )
 
-        ctx = AgentExecutionContext.from_db(
-            self._db,
+        ctx = AgentExecutionContext.from_bundle(
+            self._bundle,
             current_user=current_user,
             team_id=conv.team_id,
             timezone=conv.timezone,
@@ -419,7 +432,8 @@ class AiChatService:
         structured_payload: dict[str, Any] | None = (
             {"tool_results": tool_results} if tool_results else None
         )
-        assistant_msg = self._ai_repo.add_message(
+        assistant_msg = await anyio.to_thread.run_sync(
+            self._ai_repo.add_message,
             AiMessageRecord(
                 message_id=str(uuid.uuid4()),
                 conversation_id=conversation_id,
@@ -428,13 +442,18 @@ class AiChatService:
                 structured_data=structured_payload,
                 action_id=pending_action_id,
                 created_at=datetime.now(timezone.utc).isoformat(),
-            )
+            ),
         )
 
         pending_action_record = (
-            self._ai_repo.get_pending_action(pending_action_id) if pending_action_id else None
+            await anyio.to_thread.run_sync(self._ai_repo.get_pending_action, pending_action_id)
+            if pending_action_id
+            else None
         )
-        refreshed_conv = self._ai_repo.get_conversation(conversation_id) or conv
+        refreshed_conv = (
+            await anyio.to_thread.run_sync(self._ai_repo.get_conversation, conversation_id)
+            or conv
+        )
 
         audit_log(
             "ai_chat_turn_completed",

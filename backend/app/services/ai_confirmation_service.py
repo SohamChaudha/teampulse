@@ -24,6 +24,7 @@ from app.models.domain import (
     UserRole,
 )
 from app.repositories.base import AiRepository, TeamRepository
+from app.repositories.factory import RepositoryBundle, build_sqlite_bundle
 from app.repositories.sqlite_db import SqliteDatabase
 
 
@@ -33,14 +34,17 @@ class AiConfirmationService:
     def __init__(
         self,
         *,
-        db: SqliteDatabase,
-        ai_repo: AiRepository,
-        team_repo: TeamRepository,
+        repo_bundle: RepositoryBundle | None = None,
+        db: SqliteDatabase | None = None,
+        ai_repo: AiRepository | None = None,
+        team_repo: TeamRepository | None = None,
         settings: Settings | None = None,
     ) -> None:
-        self._db = db
-        self._ai_repo = ai_repo
-        self._team_repo = team_repo
+        if repo_bundle is None and db is None:
+            raise ValueError("Either repo_bundle or db must be provided.")
+        self._bundle = repo_bundle if repo_bundle is not None else build_sqlite_bundle(db)  # type: ignore[arg-type]
+        self._ai_repo = ai_repo or self._bundle.ai_repo
+        self._team_repo = team_repo or self._bundle.team_repo
         self._settings = settings or get_settings()
 
     def build_proposal_recorder(
@@ -195,8 +199,8 @@ class AiConfirmationService:
                 f"Action cannot be confirmed because its status is already '{claimed.status if claimed else 'resolved'}'."
             )
 
-        ctx = AgentExecutionContext.from_db(
-            self._db,
+        ctx = AgentExecutionContext.from_bundle(
+            self._bundle,
             current_user=current_user,
             team_id=claimed.team_id,
             conversation_id=claimed.conversation_id,

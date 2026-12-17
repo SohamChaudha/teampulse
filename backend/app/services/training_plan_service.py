@@ -36,7 +36,7 @@ from app.schemas.training_plan import (
     TrainingPlanScheduleResponse,
     TrainingPlanUpdate,
 )
-from app.services.training_service import TrainingService
+from app.services.training_service import TrainingService, to_session_response
 from app.utils.sanitize import clean_optional_text, clean_text
 
 _ALLOWED_PLAN_TRANSITIONS: dict[TrainingPlanStatus, set[TrainingPlanStatus]] = {
@@ -520,24 +520,26 @@ class TrainingPlanService:
             description=session_desc,
             participant_player_ids=participants,
         )
-        # TrainingService.create_session enforces team/venue/player conflicts, coach team membership, and active player checks
-        created_session = self._training_service.create_session(
+        # Atomically validate coach/participants, check conflicts, create session, link plan, and activate
+        session_record, validated_participants = self._training_service.prepare_session_record(
             plan.team_id, session_req, current_user=current_user
         )
-
-        now_iso = datetime.now(timezone.utc).isoformat()
-        self._plan_repo.link_session(
+        updated_plan, created_session_rec = self._plan_repo.schedule_session_checked(
             plan.plan_id,
-            created_session.session_id,
+            session_record,
             activity_index=payload.activity_index,
-            created_at=now_iso,
+            participant_player_ids=validated_participants,
         )
-        if plan.status == TrainingPlanStatus.APPROVED:
-            plan.status = TrainingPlanStatus.ACTIVE
-            plan.updated_at = now_iso
-            updated_plan = self._plan_repo.update(plan)
-        else:
-            updated_plan = self._plan_repo.get_by_id(plan.plan_id) or plan
+        created_session = to_session_response(
+            created_session_rec, scheduled_player_ids=validated_participants or []
+        )
+
+        audit_log(
+            "training_session_created",
+            session_id=created_session.session_id,
+            team_id=plan.team_id,
+            actor_user_id=current_user.user_id,
+        )
 
         audit_log(
             "training_plan_session_scheduled",

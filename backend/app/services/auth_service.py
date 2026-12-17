@@ -119,6 +119,7 @@ class AuthService:
                 user_id=user.user_id,
                 expires_at=expires_at,
                 revoked=False,
+                token_version=user.token_version,
                 created_at=datetime.now(timezone.utc).isoformat(),
             )
         )
@@ -171,6 +172,7 @@ class AuthService:
                 user_id=user.user_id,
                 expires_at=new_exp,
                 revoked=False,
+                token_version=user.token_version,
                 created_at=datetime.now(timezone.utc).isoformat(),
             ),
         )

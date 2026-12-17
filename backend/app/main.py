@@ -9,18 +9,29 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.api.v1.router import api_v1_router
 from app.core.config import get_settings, validate_jwt_secret
 from app.core.exceptions import register_exception_handlers
+from app.repositories.dynamodb_client import get_dynamo_manager
 from app.repositories.sqlite_db import SqliteDatabase
 
 
 @asynccontextmanager
-async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
-    """Initialize local database and validate critical production security settings."""
-    settings = get_settings()
+async def lifespan(application: FastAPI) -> AsyncIterator[None]:
+    """Initialize configured database backend and validate production security settings."""
+    settings_provider = application.dependency_overrides.get(get_settings, get_settings)
+    settings = settings_provider()
     if settings.app_env == "production":
         validate_jwt_secret(settings.jwt_secret_key)
-    db = SqliteDatabase(settings.resolved_db_path)
-    db.initialize()
-    yield
+    if settings.database_backend == "dynamodb":
+        manager = get_dynamo_manager(settings)
+        if settings.dynamodb_verify_on_startup:
+            manager.verify_connectivity(check_all_tables=True)
+        try:
+            yield
+        finally:
+            manager.close()
+    else:
+        db = SqliteDatabase(settings.resolved_db_path)
+        db.initialize()
+        yield
 
 
 def create_app() -> FastAPI:

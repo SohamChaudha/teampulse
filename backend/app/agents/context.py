@@ -9,14 +9,9 @@ from typing import Any
 from app.core.config import Settings
 from app.core.exceptions import AuthorizationError
 from app.models.domain import UserRecord
-from app.repositories.match_repository import SqliteMatchRepository
-from app.repositories.performance_repository import SqlitePerformanceRepository
-from app.repositories.player_repository import SqlitePlayerRepository
+from app.repositories.base import MatchRepository, TrainingRepository
+from app.repositories.factory import RepositoryBundle, build_sqlite_bundle
 from app.repositories.sqlite_db import SqliteDatabase
-from app.repositories.team_repository import SqliteTeamRepository
-from app.repositories.training_plan_repository import SqliteTrainingPlanRepository
-from app.repositories.training_repository import SqliteTrainingRepository
-from app.repositories.user_repository import SqliteUserRepository
 from app.services.analysis_engine import AnalysisEngineService
 from app.services.analytics_service import AnalyticsService
 from app.services.coaching_service import CoachingService
@@ -54,16 +49,16 @@ class AgentExecutionContext:
     player_comparison: PlayerComparisonService
     training_plan_service: TrainingPlanService
     improvement_tracking: ImprovementTrackingService
-    match_repo: SqliteMatchRepository
-    training_repo: SqliteTrainingRepository
+    match_repo: MatchRepository
+    training_repo: TrainingRepository
     conversation_id: str | None = None
     proposal_recorder: Callable[[dict[str, Any]], dict[str, Any]] | None = None
     proposed_actions: list[dict[str, Any]] = field(default_factory=list)
 
     @classmethod
-    def from_db(
+    def from_bundle(
         cls,
-        db: SqliteDatabase,
+        bundle: RepositoryBundle,
         *,
         current_user: UserRecord,
         team_id: str,
@@ -71,14 +66,14 @@ class AgentExecutionContext:
         conversation_id: str | None = None,
         settings: Settings | None = None,
     ) -> "AgentExecutionContext":
-        """Build an isolated execution context wired to existing SQLite repositories."""
-        user_repo = SqliteUserRepository(db)
-        team_repo = SqliteTeamRepository(db)
-        player_repo = SqlitePlayerRepository(db)
-        match_repo = SqliteMatchRepository(db)
-        perf_repo = SqlitePerformanceRepository(db)
-        training_repo = SqliteTrainingRepository(db)
-        plan_repo = SqliteTrainingPlanRepository(db)
+        """Build an isolated execution context wired to the configured RepositoryBundle."""
+        user_repo = bundle.user_repo
+        team_repo = bundle.team_repo
+        player_repo = bundle.player_repo
+        match_repo = bundle.match_repo
+        perf_repo = bundle.performance_repo
+        training_repo = bundle.training_repo
+        plan_repo = bundle.training_plan_repo
         scheduling_service = SchedulingService()
         training_service = TrainingService(
             training_repo=training_repo,
@@ -170,6 +165,27 @@ class AgentExecutionContext:
             match_repo=match_repo,
             training_repo=training_repo,
             conversation_id=conversation_id,
+        )
+
+    @classmethod
+    def from_db(
+        cls,
+        db: SqliteDatabase,
+        *,
+        current_user: UserRecord,
+        team_id: str,
+        timezone: str = "UTC",
+        conversation_id: str | None = None,
+        settings: Settings | None = None,
+    ) -> "AgentExecutionContext":
+        """Build an isolated execution context wired to SQLite repositories."""
+        return cls.from_bundle(
+            build_sqlite_bundle(db),
+            current_user=current_user,
+            team_id=team_id,
+            timezone=timezone,
+            conversation_id=conversation_id,
+            settings=settings,
         )
 
 

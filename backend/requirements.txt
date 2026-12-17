@@ -11,8 +11,10 @@ pydantic-settings==2.16.4
 email-validator==2.4.0
 python-dotenv==1.2.4
 
-# AWS SDK (DynamoDB)
+# AWS SDK (DynamoDB + CRT for aws login temporary credentials)
 boto3==1.45.0
+botocore[crt]==1.45.0
+awscrt==0.38.0
 
 # Authentication & Password Hashing (Phase 3+)
 PyJWT==2.15.1

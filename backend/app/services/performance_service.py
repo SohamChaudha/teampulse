@@ -1,7 +1,6 @@
 """Match performance validation, storage, and career summary synchronization."""
 
 from datetime import datetime, timezone
-import json
 import uuid
 
 from app.core.exceptions import (
@@ -130,12 +129,8 @@ class PerformanceService:
             "runs_conceded": bowl["runs_conceded"],
             "catches": fld["catches"],
         }
-        # Persist synced career_summary directly even if player was archived later
-        with self._player_repo._db.connect() as conn:  # type: ignore[attr-defined]
-            conn.execute(
-                "UPDATE players SET career_summary = ? WHERE player_id = ?",
-                (json.dumps(summary), player_id),
-            )
+        # Persist synced career_summary cleanly via repository abstraction even if archived
+        self._player_repo.update_career_summary(player_id, summary)
 
     def upsert_match_performance(
         self,

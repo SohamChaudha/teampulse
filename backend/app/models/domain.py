@@ -148,6 +148,7 @@ class UserRecord:
     team_ids: list[str] = field(default_factory=list)
     player_id: str | None = None
     is_active: bool = True
+    token_version: int = 1
     created_at: str = ""
     updated_at: str = ""
 
@@ -160,6 +161,7 @@ class RefreshSessionRecord:
     user_id: str
     expires_at: int
     revoked: bool = False
+    token_version: int = 1
     created_at: str = ""
 
 

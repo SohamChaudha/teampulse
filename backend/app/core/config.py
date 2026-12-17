@@ -27,7 +27,8 @@ class Settings(BaseSettings):
     cookie_secure: bool = Field(default=False)
     cookie_samesite: Literal["lax", "strict", "none"] = Field(default="lax")
 
-    # Local SQLite storage (Phase 3 until Phase 7 DynamoDB)
+    # Database backend selection (keep sqlite default until Phase 7.9 data cutover)
+    database_backend: Literal["sqlite", "dynamodb"] = Field(default="sqlite")
     local_db_path: str = Field(default="backend/data/teampulse.db")
 
     # Rate limiting & brute-force protection
@@ -36,10 +37,15 @@ class Settings(BaseSettings):
     rate_limit_register_max_attempts: int = Field(default=10, ge=1, le=100)
     rate_limit_register_window_seconds: int = Field(default=300, ge=10, le=3600)
 
-    # AWS & DynamoDB placeholders (Phase 7)
-    aws_region: str = Field(default="ap-south-1")
+    # AWS & DynamoDB (Phase 7.7+)
+    aws_region: str = Field(default="ap-southeast-2")
+    aws_profile: str | None = Field(default=None)
     dynamodb_endpoint_url: str | None = Field(default=None)
     dynamodb_table_prefix: str = Field(default="teampulse_")
+    dynamodb_connect_timeout_seconds: int = Field(default=5, ge=1, le=30)
+    dynamodb_read_timeout_seconds: int = Field(default=10, ge=1, le=60)
+    dynamodb_max_retries: int = Field(default=3, ge=0, le=10)
+    dynamodb_verify_on_startup: bool = Field(default=True)
 
     # Google ADK & Gemini settings (Phase 5+)
     google_api_key: str = Field(default="")
@@ -66,6 +72,12 @@ class Settings(BaseSettings):
             for origin in self.backend_cors_origins.split(",")
             if origin.strip()
         ]
+
+    @property
+    def normalized_aws_profile(self) -> str | None:
+        """Return configured non-empty AWS CLI profile name without implicit 'default' fallback."""
+        prof = (self.aws_profile or "").strip()
+        return prof or None
 
     @property
     def resolved_db_path(self) -> Path:

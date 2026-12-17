@@ -110,6 +110,9 @@ class PlayerRepository(ABC):
     @abstractmethod
     def archive_player(self, player_id: str, *, archived_at: str) -> PlayerRecord | None: ...
 
+    @abstractmethod
+    def update_career_summary(self, player_id: str, summary: dict[str, Any]) -> None: ...
+
 
 class MatchRepository(ABC):
     """Persistence interface for cricket matches, squads, and conflict checks."""
@@ -140,6 +143,45 @@ class MatchRepository(ABC):
     @abstractmethod
     def replace_squad(
         self, match_id: str, members: list[MatchSquadRecord]
+    ) -> list[MatchSquadRecord]: ...
+
+    @abstractmethod
+    def check_schedule_conflicts(
+        self,
+        *,
+        team_ids: list[str],
+        venue: str | None,
+        start_time: str,
+        end_time: str,
+        player_ids: list[str] | None = None,
+        exclude_match_id: str | None = None,
+        exclude_session_id: str | None = None,
+    ) -> None: ...
+
+    @abstractmethod
+    def create_match_checked(self, match: MatchRecord) -> MatchRecord: ...
+
+    @abstractmethod
+    def update_match_checked(
+        self,
+        match_id: str,
+        updates: dict[str, Any],
+        *,
+        teams_to_check: list[str],
+        venue_to_check: str | None,
+        start_time: str,
+        end_time: str,
+        check_conflicts: bool = True,
+    ) -> MatchRecord | None: ...
+
+    @abstractmethod
+    def replace_squad_checked(
+        self,
+        match_id: str,
+        members: list[MatchSquadRecord],
+        *,
+        start_time: str,
+        end_time: str,
     ) -> list[MatchSquadRecord]: ...
 
 
@@ -220,6 +262,31 @@ class TrainingRepository(ABC):
         start_date: str | None = None,
         end_date: str | None = None,
     ) -> list[dict[str, Any]]: ...
+
+    @abstractmethod
+    def get_scheduled_player_ids(self, session_id: str) -> list[str]: ...
+
+    @abstractmethod
+    def create_session_checked(
+        self,
+        session: TrainingSessionRecord,
+        *,
+        participant_player_ids: list[str] | None = None,
+    ) -> TrainingSessionRecord: ...
+
+    @abstractmethod
+    def update_session_checked(
+        self,
+        session_id: str,
+        updates: dict[str, Any],
+        *,
+        participant_player_ids: list[str] | None = None,
+        team_id: str,
+        venue_to_check: str | None,
+        start_time: str,
+        end_time: str,
+        check_conflicts: bool = True,
+    ) -> TrainingSessionRecord | None: ...
 
 
 class AiRepository(ABC):
@@ -305,3 +372,13 @@ class TrainingPlanRepository(ABC):
 
     @abstractmethod
     def list_linked_session_links(self, plan_id: str) -> list[dict[str, Any]]: ...
+
+    @abstractmethod
+    def schedule_session_checked(
+        self,
+        plan_id: str,
+        session: TrainingSessionRecord,
+        *,
+        activity_index: int = 0,
+        participant_player_ids: list[str] | None = None,
+    ) -> tuple[Any, TrainingSessionRecord]: ...

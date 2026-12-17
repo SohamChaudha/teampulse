@@ -172,3 +172,11 @@ class SqlitePlayerRepository(PlayerRepository):
                 return None
             row = conn.execute("SELECT * FROM players WHERE player_id = ?", (player_id,)).fetchone()
             return self._row_to_player(row) if row else None
+
+    def update_career_summary(self, player_id: str, summary: dict[str, Any]) -> None:
+        now = datetime.now(timezone.utc).isoformat()
+        with self._db.connect() as conn:
+            conn.execute(
+                "UPDATE players SET career_summary = ?, updated_at = ? WHERE player_id = ?",
+                (json.dumps(summary), now, player_id),
+            )

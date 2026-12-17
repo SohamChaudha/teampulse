@@ -20,8 +20,7 @@ from app.models.domain import (
     UserRecord,
     UserRole,
 )
-from app.repositories.base import PlayerRepository, TeamRepository
-from app.repositories.match_repository import SqliteMatchRepository
+from app.repositories.base import MatchRepository, PlayerRepository, TeamRepository
 from app.schemas.match import (
     MatchCreate,
     MatchResponse,
@@ -88,7 +87,7 @@ class MatchService:
 
     def __init__(
         self,
-        match_repo: SqliteMatchRepository,
+        match_repo: MatchRepository,
         team_repo: TeamRepository,
         player_repo: PlayerRepository | None = None,
         scheduling_service: SchedulingService | None = None,
@@ -163,15 +162,7 @@ class MatchService:
             updated_at=now,
         )
 
-        with self._match_repo.db.connect(immediate=True) as conn:
-            self._scheduling.assert_no_conflicts(
-                conn,
-                team_ids=teams_to_check,
-                venue=clean_venue,
-                start_time=start_iso,
-                end_time=end_iso,
-            )
-            created = self._match_repo.insert_match_conn(conn, record)
+        created = self._match_repo.create_match_checked(record)
 
         audit_log(
             "match_scheduled",
@@ -298,19 +289,15 @@ class MatchService:
         )
         teams_to_check = [existing.team_id] + ([next_opp_team] if next_opp_team else [])
 
-        with self._match_repo.db.connect(immediate=True) as conn:
-            if next_status != MatchStatus.CANCELLED:
-                squad_ids = [s.player_id for s in self._match_repo.get_squad_conn(conn, match_id)]
-                self._scheduling.assert_no_conflicts(
-                    conn,
-                    team_ids=teams_to_check,
-                    venue=next_venue,
-                    start_time=next_start,
-                    end_time=next_end,
-                    player_ids=squad_ids or None,
-                    exclude_match_id=match_id,
-                )
-            updated = self._match_repo.update_match_conn(conn, match_id, updates)
+        updated = self._match_repo.update_match_checked(
+            match_id,
+            updates,
+            teams_to_check=teams_to_check,
+            venue_to_check=next_venue,
+            start_time=next_start,
+            end_time=next_end,
+            check_conflicts=(next_status != MatchStatus.CANCELLED),
+        )
 
         if not updated:
             raise NotFoundError("Match not found.")
@@ -492,17 +479,12 @@ class MatchService:
             for m in payload.members
         ]
 
-        with self._match_repo.db.connect(immediate=True) as conn:
-            self._scheduling.assert_no_conflicts(
-                conn,
-                team_ids=[],
-                venue=None,
-                start_time=match.start_time,
-                end_time=match.end_time,
-                player_ids=player_ids,
-                exclude_match_id=match_id,
-            )
-            saved = self._match_repo.replace_squad_conn(conn, match_id, squad_records)
+        saved = self._match_repo.replace_squad_checked(
+            match_id,
+            squad_records,
+            start_time=match.start_time,
+            end_time=match.end_time,
+        )
 
         audit_log(
             "match_squad_updated",

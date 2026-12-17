@@ -12,10 +12,10 @@ from app.core.rate_limiter import rate_limiter
 from app.dependencies.auth import get_current_user, require_csrf, require_roles
 from app.dependencies.repositories import (
     get_ai_repository,
-    get_database,
     get_match_repository,
     get_performance_repository,
     get_player_repository,
+    get_repository_bundle,
     get_team_repository,
     get_training_repository,
 )
@@ -28,7 +28,7 @@ from app.repositories.base import (
     TeamRepository,
     TrainingRepository,
 )
-from app.repositories.sqlite_db import SqliteDatabase
+from app.repositories.factory import RepositoryBundle
 from app.schemas.ai import (
     AiActionOutcomeResponse,
     AiChatTurnResponse,
@@ -62,29 +62,28 @@ router = APIRouter(prefix="/ai", tags=["AI Assistant"])
 
 
 def get_ai_confirmation_service(
-    db: SqliteDatabase = Depends(get_database),
-    ai_repo: AiRepository = Depends(get_ai_repository),
-    team_repo: TeamRepository = Depends(get_team_repository),
+    bundle: RepositoryBundle = Depends(get_repository_bundle),
     settings: Settings = Depends(get_settings),
 ) -> AiConfirmationService:
     """Provide AiConfirmationService instance."""
     return AiConfirmationService(
-        db=db, ai_repo=ai_repo, team_repo=team_repo, settings=settings
+        repo_bundle=bundle,
+        ai_repo=bundle.ai_repo,
+        team_repo=bundle.team_repo,
+        settings=settings,
     )
 
 
 def get_ai_chat_service(
-    db: SqliteDatabase = Depends(get_database),
-    ai_repo: AiRepository = Depends(get_ai_repository),
-    team_repo: TeamRepository = Depends(get_team_repository),
+    bundle: RepositoryBundle = Depends(get_repository_bundle),
     settings: Settings = Depends(get_settings),
     confirmation_service: AiConfirmationService = Depends(get_ai_confirmation_service),
 ) -> AiChatService:
     """Provide AiChatService instance."""
     return AiChatService(
-        db=db,
-        ai_repo=ai_repo,
-        team_repo=team_repo,
+        repo_bundle=bundle,
+        ai_repo=bundle.ai_repo,
+        team_repo=bundle.team_repo,
         settings=settings,
         confirmation_service=confirmation_service,
     )

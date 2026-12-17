@@ -33,20 +33,22 @@ TeamPulse follows a clean, modular three-tier architecture with an integrated AI
 ### FastAPI Backend (`backend/`)
 - Entry point for all client requests (`/api/v1/...`).
 - Enforces authentication, CSRF validation, 4-role RBAC (`admin`, `manager`, `coach`, `player`), sliding-window rate limiting, and team-level ownership before any business logic or database read/write occurs.
-- Isolates persistence behind abstract repository classes (`repositories/base.py`), using local SQLite (`backend/data/teampulse.db` with atomic `schema_migrations`) in Phases 3–6 prior to the Phase 7 AWS DynamoDB cutover.
-- Provides reusable domain services (`SchedulingService`, `AnalyticsService`, `cricket_stats.py`) for deterministic conflict detection and cricket calculations ahead of Phase 5 Google ADK agent tools.
+- Isolates persistence behind abstract repository interfaces (`repositories/base.py`) and a unified `RepositoryBundle` factory (`repositories/factory.py`), selecting either SQLite (`backend/data/teampulse.db`, default) or AWS DynamoDB (`backend/app/repositories/dynamodb/*`) without mixing backends or altering router/service logic.
+- Provides reusable domain services (`SchedulingService`, `AnalyticsService`, `cricket_stats.py`, `AnalysisEngineService`) for deterministic conflict detection, statistics, and Google ADK agent tools.
+- Wraps synchronous Boto3 calls invoked inside `async def` chat routes (`AiChatService`) with `anyio.to_thread.run_sync(...)` so cloud DB I/O never blocks FastAPI's event loop.
 
 ### Google ADK Agent & Tools (`backend/app/agents/`)
 - Orchestrated server-side by FastAPI endpoints (`/api/v1/ai/conversations/...`, `/api/v1/ai/actions/...`) using `google-adk` (`LlmAgent`, `Runner`, `SqliteSessionService`) and configurable `GEMINI_MODEL` (`gemini-3.8-flash` default).
-- Tools call TeamPulse's own Phase 3–4 services (`TeamService`, `PlayerService`, `MatchService`, `PerformanceService`, `TrainingService`, `AnalyticsService`, `SchedulingService`) via a request-scoped `ContextVar[AgentExecutionContext]` (never mutable global state).
+- Tools call TeamPulse's own domain services via a request-scoped `ContextVar[AgentExecutionContext]` (never mutable global state), built cleanly from `RepositoryBundle` via `AgentExecutionContext.from_bundle(...)`.
 - Security & Human Confirmation safeguards:
   - Caller identity, role, and active `team_id` are derived solely from the authenticated session; ADK `before_tool_callback` (`before_tool_security_guard`) blocks session mismatches, identity/role override args, unlisted tools, and unauthorized role actions.
-  - Database-changing tools only create `pending` records in `ai_pending_actions` (15-min TTL); mutations execute exclusively through CSRF-protected `POST /api/v1/ai/actions/{action_id}/confirm` with atomic SQLite claim/update and permission/conflict revalidation.
+  - Database-changing tools only create `pending` records (15-min TTL); mutations execute exclusively through CSRF-protected `POST /api/v1/ai/actions/{action_id}/confirm` with atomic claim + idempotency locks (`IDEMP#`) and permission/conflict revalidation.
   - No SQL execution, shell, or filesystem tools are exposed to the model; bounded message length (`1500` chars), `max_llm_calls=6`, recent session window (`20` events), timeout (`60s`), and per-user rate limits are enforced.
 
 ### AWS DynamoDB
-- Primary persistent data store across restarts (8 domain tables; see [database-design.md](./database-design.md)).
-- Uses `boto3` with IAM Instance Profile credentials in AWS EC2 (zero static AWS keys on disk).
+- Target cloud database in `ap-southeast-2` (Sydney) using a 9-table hybrid design (`teampulse_users`, `teampulse_teams`, `teampulse_players`, `teampulse_matches`, `teampulse_performances`, `teampulse_training_sessions`, `teampulse_schedules`, `teampulse_ai_conversations`, `teampulse_training_plans`; see [dynamodb-design.md](./dynamodb-design.md)).
+- Connection management (`DynamoDbClientManager`) uses `botocore[crt]` for local `aws login --profile teampulse` sessions and IAM Instance Profile credentials on EC2 (zero static AWS keys on disk), with adaptive retries, timeouts, startup connectivity verification, and safe error translation (`translate_dynamo_error`).
+- Enforces data integrity using atomic `EMAIL#` / `JERSEY#` / `USERLINK#` / `IDEMP#` sentinels, `token_version` immediate session invalidation, `KEYS_ONLY` GSI -> strongly consistent `GetItem`/`BatchGetItem`, and versioned `HEADER` schedule locks (`teampulse_schedules`) plus Two-Phase Reservation Sagas for >20 training participants.
 
 ### Future Containerization, CI/CD & Hosting (Phases 8–10)
 - **Docker (Phase 8)**: Separate multi-stage `Dockerfile`s for `backend/` and `frontend/`, plus `docker-compose.yml` for local stack verification (frontend + backend + DynamoDB Local).

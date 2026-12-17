@@ -1,23 +1,33 @@
 """SQLite implementation of TrainingPlanRepository."""
 
+from datetime import datetime, timezone
 import json
 import sqlite3
 from typing import Any
 
+from app.core.exceptions import NotFoundError
 from app.models.domain import (
     TrainingPlanRecord,
     TrainingPlanScope,
     TrainingPlanStatus,
+    TrainingSessionRecord,
 )
 from app.repositories.base import TrainingPlanRepository
 from app.repositories.sqlite_db import SqliteDatabase
+from app.repositories.training_repository import SqliteTrainingRepository
+from app.services.scheduling_service import SchedulingService
 
 
 class SqliteTrainingPlanRepository(TrainingPlanRepository):
     """Persist training plans, revisions, approvals, and linked training sessions."""
 
-    def __init__(self, db: SqliteDatabase) -> None:
+    def __init__(
+        self,
+        db: SqliteDatabase,
+        scheduling_service: SchedulingService | None = None,
+    ) -> None:
         self._db = db
+        self._scheduling = scheduling_service or SchedulingService()
 
     @property
     def db(self) -> SqliteDatabase:
@@ -227,3 +237,50 @@ class SqliteTrainingPlanRepository(TrainingPlanRepository):
                 (plan_id,),
             ).fetchall()
             return [dict(r) for r in rows]
+
+    def schedule_session_checked(
+        self,
+        plan_id: str,
+        session: TrainingSessionRecord,
+        *,
+        activity_index: int = 0,
+        participant_player_ids: list[str] | None = None,
+    ) -> tuple[TrainingPlanRecord, TrainingSessionRecord]:
+        now_iso = datetime.now(timezone.utc).isoformat()
+        training_helper = SqliteTrainingRepository(self._db, self._scheduling)
+        with self._db.connect(immediate=True) as conn:
+            self._scheduling.assert_no_conflicts(
+                conn,
+                team_ids=[session.team_id],
+                venue=session.venue,
+                start_time=session.start_time,
+                end_time=session.end_time,
+                player_ids=participant_player_ids,
+            )
+            created_session = training_helper.insert_session_conn(
+                conn, session, participant_player_ids=participant_player_ids
+            )
+            conn.execute(
+                """
+                INSERT OR IGNORE INTO training_plan_sessions (
+                    plan_id, session_id, activity_index, created_at
+                ) VALUES (?, ?, ?, ?)
+                """,
+                (plan_id, created_session.session_id, activity_index, now_iso),
+            )
+            row = conn.execute(
+                "SELECT * FROM training_plans WHERE plan_id = ?", (plan_id,)
+            ).fetchone()
+            if not row:
+                raise NotFoundError("Training plan not found.")
+            if row["status"] == str(TrainingPlanStatus.APPROVED):
+                conn.execute(
+                    "UPDATE training_plans SET status = ?, updated_at = ? WHERE plan_id = ?",
+                    (str(TrainingPlanStatus.ACTIVE), now_iso, plan_id),
+                )
+                row = conn.execute(
+                    "SELECT * FROM training_plans WHERE plan_id = ?", (plan_id,)
+                ).fetchone()
+                assert row is not None
+            linked = self._fetch_linked_ids(conn, plan_id)
+            return self._row_to_plan(row, linked_session_ids=linked), created_session
