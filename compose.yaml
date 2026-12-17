@@ -9,7 +9,13 @@ services:
     image: teampulse-backend:1.0
 
     env_file:
-      - .env.docker-test
+      - .env.docker
+
+    environment:
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:?Missing AWS credentials}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:?Missing AWS credentials}
+      AWS_SESSION_TOKEN: ${AWS_SESSION_TOKEN:?Missing AWS session token}
+      AWS_EC2_METADATA_DISABLED: "true"
 
     ports:
       - "127.0.0.1:8000:8000"
