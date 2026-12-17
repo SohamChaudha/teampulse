@@ -20,6 +20,9 @@ services:
     ports:
       - "127.0.0.1:8000:8000"
 
+    volumes:
+      - backend-data:/app/backend/data
+
     networks:
       teampulse-network:
         aliases:
@@ -49,3 +52,7 @@ services:
 networks:
   teampulse-network:
     driver: bridge
+
+volumes:
+  backend-data:
+    driver: local
