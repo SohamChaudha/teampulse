@@ -1,0 +1,28 @@
+# Environments & Secrets (NEVER bake into image)
+.env
+.env.*
+*.pem
+*.key
+*.crt
+secrets/
+credentials.json
+
+# Host Dependencies & Build Outputs
+node_modules/
+dist/
+build/
+.vite/
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+.eslintcache
+
+# Tests, Meta & Docs
+src/tests/
+Dockerfile
+.dockerignore
+*.md
+*.log
+.git/
+.gitignore
+coverage/
