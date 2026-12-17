@@ -146,7 +146,63 @@ export default function StructuredToolResults({ toolResults = [] }) {
         else if (toolName === 'list_team_players') body = renderRoster(res);
         else if (toolName === 'list_or_get_matches') body = renderMatches(res);
         else if (toolName === 'list_training_and_attendance') body = renderTraining(res);
-        else if (toolName === 'check_scheduling_availability') {
+        else if (toolName === 'analyze_player_performance' && res?.report) {
+          const rep = res.report;
+          body = (
+            <div className="stack" style={{ gap: 'var(--space-1)', fontSize: '0.84rem' }}>
+              <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
+                <strong>{rep.full_name} ({rep.playing_role})</strong>
+                <Badge variant={rep.insufficient_data ? 'warning' : 'success'}>
+                  {rep.overall_sufficiency}
+                </Badge>
+              </div>
+              <div>{rep.coaching_narrative}</div>
+            </div>
+          );
+        } else if (toolName === 'analyze_team_performance' && res?.report) {
+          const rep = res.report;
+          body = (
+            <div className="stack" style={{ gap: 'var(--space-1)', fontSize: '0.84rem' }}>
+              <div className="row-wrap">
+                <strong>{rep.team_name}</strong>
+                <Badge variant="info">{rep.evaluated_format || 'All Formats'}</Badge>
+                <span>
+                  {rep.outcomes?.won ?? 0}W-{rep.outcomes?.lost ?? 0}L (Win%:{' '}
+                  {rep.outcomes?.win_percentage != null ? `${formatMetric(rep.outcomes.win_percentage)}%` : 'N/A'})
+                </span>
+              </div>
+              {Array.isArray(rep.coaching_recommendations) && rep.coaching_recommendations[0] && (
+                <div className="muted">{rep.coaching_recommendations[0]}</div>
+              )}
+            </div>
+          );
+        } else if (toolName === 'compare_team_players' && res?.report) {
+          const rep = res.report;
+          body = (
+            <div className="stack" style={{ gap: 'var(--space-1)', fontSize: '0.84rem' }}>
+              <div className="row-wrap">
+                <strong>Player Comparison ({rep.evaluated_format || 'Consistent Format'})</strong>
+                {rep.role_mismatch_warning && <Badge variant="warning">Role Mismatch</Badge>}
+                {rep.sample_size_mismatch_warning && <Badge variant="warning">Sample Mismatch</Badge>}
+              </div>
+              <div>
+                {(rep.players || [])
+                  .map((p) => `${p.full_name}: ${p.batting?.total_runs ?? 0} runs, ${p.bowling?.total_wickets ?? 0} wkts`)
+                  .join(' • ')}
+              </div>
+            </div>
+          );
+        } else if (toolName === 'track_training_progress' && res?.report) {
+          const rep = res.report;
+          body = (
+            <div className="stack" style={{ gap: 'var(--space-1)', fontSize: '0.84rem' }}>
+              <strong>Progress Tracking ({res.scope})</strong>
+              {Array.isArray(rep.observations) && rep.observations.length > 0 && (
+                <div>{rep.observations[0]}</div>
+              )}
+            </div>
+          );
+        } else if (toolName === 'check_scheduling_availability') {
           body = (
             <div style={{ fontSize: '0.84rem' }}>
               <Badge variant="success">Available in TeamPulse</Badge>{' '}

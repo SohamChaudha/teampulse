@@ -1,24 +1,31 @@
 import { useCallback, useEffect, useState } from 'react';
+import { listTeamPlayers } from '../api/playersApi.js';
 import { getTeamAnalytics, getTeamLeaderboard } from '../api/statsApi.js';
 import BarComparisonChart from '../components/charts/BarComparisonChart.jsx';
+import PlayerComparisonCard from '../components/stats/PlayerComparisonCard.jsx';
 import Card from '../components/ui/Card.jsx';
 import DataTable from '../components/ui/DataTable.jsx';
 import EmptyState from '../components/ui/EmptyState.jsx';
 import ErrorBanner from '../components/ui/ErrorBanner.jsx';
 import LoadingSpinner from '../components/ui/LoadingSpinner.jsx';
 import StatCard from '../components/ui/StatCard.jsx';
+import { useAuth } from '../hooks/useAuth.js';
 import { useTeam } from '../hooks/useTeam.js';
 import { formatMetric } from '../utils/formatters.js';
+import { canTriggerAiAnalysis } from '../utils/permissions.js';
 
 export default function StatisticsPage() {
+  const { user } = useAuth();
   const { activeTeamId, activeTeam } = useTeam();
   const [formatFilter, setFormatFilter] = useState('');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [leaderboard, setLeaderboard] = useState(null);
   const [analytics, setAnalytics] = useState(null);
+  const [players, setPlayers] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
+  const canCompare = canTriggerAiAnalysis(user);
 
   const loadLeaderboard = useCallback(async () => {
     if (!activeTeamId) return;
@@ -30,18 +37,20 @@ export default function StatisticsPage() {
     if (endDate) params.end_date = `${endDate}T23:59:59Z`;
 
     try {
-      const [lb, an] = await Promise.all([
+      const [lb, an, pl] = await Promise.all([
         getTeamLeaderboard(activeTeamId, params),
         getTeamAnalytics(activeTeamId, params).catch(() => null),
+        canCompare ? listTeamPlayers(activeTeamId).catch(() => []) : Promise.resolve([]),
       ]);
       setLeaderboard(lb);
       setAnalytics(an);
+      setPlayers(pl);
     } catch (err) {
       setError(err);
     } finally {
       setLoading(false);
     }
-  }, [activeTeamId, formatFilter, startDate, endDate]);
+  }, [activeTeamId, formatFilter, startDate, endDate, canCompare]);
 
   useEffect(() => {
     loadLeaderboard();
@@ -174,6 +183,14 @@ export default function StatisticsPage() {
               emptyMessage="No bowling statistics recorded yet."
             />
           </Card>
+
+          {canCompare && (
+            <PlayerComparisonCard
+              teamId={activeTeamId}
+              players={players}
+              matchFormat={formatFilter}
+            />
+          )}
         </>
       )}
     </div>

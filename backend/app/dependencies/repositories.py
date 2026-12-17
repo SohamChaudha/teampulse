@@ -11,6 +11,7 @@ from app.repositories.base import (
     PerformanceRepository,
     PlayerRepository,
     TeamRepository,
+    TrainingPlanRepository,
     TrainingRepository,
     UserRepository,
 )
@@ -19,6 +20,7 @@ from app.repositories.performance_repository import SqlitePerformanceRepository
 from app.repositories.player_repository import SqlitePlayerRepository
 from app.repositories.sqlite_db import SqliteDatabase
 from app.repositories.team_repository import SqliteTeamRepository
+from app.repositories.training_plan_repository import SqliteTrainingPlanRepository
 from app.repositories.training_repository import SqliteTrainingRepository
 from app.repositories.user_repository import SqliteUserRepository
 
@@ -70,3 +72,10 @@ def get_training_repository(db: SqliteDatabase = Depends(get_database)) -> Train
 def get_ai_repository(db: SqliteDatabase = Depends(get_database)) -> AiRepository:
     """Provide AiRepository instance."""
     return SqliteAiRepository(db)
+
+
+def get_training_plan_repository(
+    db: SqliteDatabase = Depends(get_database),
+) -> TrainingPlanRepository:
+    """Provide TrainingPlanRepository instance."""
+    return SqliteTrainingPlanRepository(db)

@@ -300,6 +300,7 @@ class AiChatService:
             team_id=conv.team_id,
             timezone=conv.timezone,
             conversation_id=conversation_id,
+            settings=self._settings,
         )
         ctx.proposal_recorder = self._confirmation.build_proposal_recorder(
             conversation_id=conversation_id,

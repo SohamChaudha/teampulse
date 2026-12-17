@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Send } from 'lucide-react';
+import Badge from '../ui/Badge.jsx';
 import Button from '../ui/Button.jsx';
 import Card from '../ui/Card.jsx';
 import ErrorBanner from '../ui/ErrorBanner.jsx';
@@ -7,6 +8,7 @@ import FormField from '../ui/FormField.jsx';
 
 export default function TeamInsightsPanel({ teamId, canTrigger, onQueryInsights }) {
   const [question, setQuestion] = useState('');
+  const [matchFormat, setMatchFormat] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [insightResult, setInsightResult] = useState(null);
@@ -22,7 +24,9 @@ export default function TeamInsightsPanel({ teamId, canTrigger, onQueryInsights 
     setLoading(true);
     setError(null);
     try {
-      const response = await onQueryInsights(teamId, { question: question.trim() });
+      const payload = { question: question.trim() };
+      if (matchFormat) payload.match_format = matchFormat;
+      const response = await onQueryInsights(teamId, payload);
       setInsightResult(response);
     } catch (err) {
       setError(err);
@@ -30,6 +34,8 @@ export default function TeamInsightsPanel({ teamId, canTrigger, onQueryInsights 
       setLoading(false);
     }
   };
+
+  const analysis = insightResult?.analysis || null;
 
   return (
     <Card title="Scoped Team Analytics Insights">
@@ -46,7 +52,21 @@ export default function TeamInsightsPanel({ teamId, canTrigger, onQueryInsights 
           />
         </FormField>
 
-        <div className="row-wrap" style={{ justifyContent: 'flex-end' }}>
+        <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
+          <select
+            className="form-select"
+            style={{ width: 'auto', minWidth: '140px' }}
+            value={matchFormat}
+            onChange={(e) => setMatchFormat(e.target.value)}
+            aria-label="Team insights format filter"
+          >
+            <option value="">Auto Format</option>
+            <option value="T10">T10</option>
+            <option value="T20">T20</option>
+            <option value="ODI">ODI</option>
+            <option value="Custom">Custom</option>
+          </select>
+
           <Button type="submit" disabled={!teamId || !question.trim() || loading}>
             <Send size={15} />
             {loading ? 'Querying AI Agent...' : 'Get Team Insights'}
@@ -70,10 +90,47 @@ export default function TeamInsightsPanel({ teamId, canTrigger, onQueryInsights 
               background: 'var(--color-surface-muted)',
             }}
           >
-            <strong>AI Team Insight</strong>
+            <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
+              <strong>AI Team Insight</strong>
+              {insightResult.generation_source && (
+                <Badge variant={insightResult.generation_source === 'gemini' ? 'info' : 'neutral'}>
+                  {insightResult.generation_source}
+                </Badge>
+              )}
+            </div>
             <p style={{ margin: 'var(--space-2) 0 0' }}>
               {insightResult.summary || insightResult.answer || JSON.stringify(insightResult)}
             </p>
+
+            {analysis && (
+              <div className="stack" style={{ marginTop: 'var(--space-3)', fontSize: '0.88rem' }}>
+                <div className="row-wrap">
+                  <Badge variant="info">{analysis.evaluated_format || 'N/A'}</Badge>
+                  <span>Matches: <strong>{analysis.matches_analyzed ?? 0}</strong></span>
+                  <span>
+                    Record: <strong>{analysis.outcomes?.won ?? 0}W - {analysis.outcomes?.lost ?? 0}L</strong>
+                  </span>
+                </div>
+                {Array.isArray(analysis.team_strengths) && analysis.team_strengths.length > 0 && (
+                  <div>
+                    <strong>Observed Strengths:</strong>{' '}
+                    {analysis.team_strengths.join(' ')}
+                  </div>
+                )}
+                {Array.isArray(analysis.improvement_areas) && analysis.improvement_areas.length > 0 && (
+                  <div>
+                    <strong>Improvement Areas:</strong>{' '}
+                    {analysis.improvement_areas.join(' ')}
+                  </div>
+                )}
+                {Array.isArray(analysis.coaching_recommendations) && analysis.coaching_recommendations.length > 0 && (
+                  <div>
+                    <strong>Coaching Recommendations:</strong>{' '}
+                    {analysis.coaching_recommendations.join(' ')}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         )}
       </form>

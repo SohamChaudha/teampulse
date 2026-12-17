@@ -3,17 +3,31 @@
 from datetime import datetime, timezone
 import uuid
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Body, Depends, Query, status
 
+from app.api.v1.training_plans import get_training_plan_service
 from app.core.config import Settings, get_settings
-from app.dependencies.auth import get_current_user, require_csrf
+from app.core.exceptions import NotFoundError, ValidationDomainError
+from app.core.rate_limiter import rate_limiter
+from app.dependencies.auth import get_current_user, require_csrf, require_roles
 from app.dependencies.repositories import (
     get_ai_repository,
     get_database,
+    get_match_repository,
+    get_performance_repository,
+    get_player_repository,
     get_team_repository,
+    get_training_repository,
 )
-from app.models.domain import AiMessageRecord, UserRecord
-from app.repositories.base import AiRepository, TeamRepository
+from app.models.domain import AiMessageRecord, UserRecord, UserRole
+from app.repositories.base import (
+    AiRepository,
+    MatchRepository,
+    PerformanceRepository,
+    PlayerRepository,
+    TeamRepository,
+    TrainingRepository,
+)
 from app.repositories.sqlite_db import SqliteDatabase
 from app.schemas.ai import (
     AiActionOutcomeResponse,
@@ -23,13 +37,26 @@ from app.schemas.ai import (
     AiConversationResponse,
     AiMessageCreate,
 )
+from app.schemas.analysis import (
+    PlayerAnalyzeRequest,
+    PlayerAnalyzeResponse,
+    TeamInsightsRequest,
+    TeamInsightsResponse,
+)
 from app.schemas.auth import StatusMessage
+from app.schemas.training_plan import TrainingPlanResponse
 from app.services.ai_chat_service import (
     AiChatService,
     to_action_response,
     to_message_response,
 )
 from app.services.ai_confirmation_service import AiConfirmationService
+from app.services.analysis_engine import AnalysisEngineService
+from app.services.coaching_service import CoachingService
+from app.services.strength_weakness_service import StrengthWeaknessService
+from app.services.team_analysis_service import TeamAnalysisService
+from app.services.training_plan_service import TrainingPlanService
+from app.utils.sanitize import clean_text
 
 router = APIRouter(prefix="/ai", tags=["AI Assistant"])
 
@@ -61,6 +88,51 @@ def get_ai_chat_service(
         settings=settings,
         confirmation_service=confirmation_service,
     )
+
+
+def get_team_analysis_service(
+    team_repo: TeamRepository = Depends(get_team_repository),
+    match_repo: MatchRepository = Depends(get_match_repository),
+    perf_repo: PerformanceRepository = Depends(get_performance_repository),
+    training_repo: TrainingRepository = Depends(get_training_repository),
+    settings: Settings = Depends(get_settings),
+) -> TeamAnalysisService:
+    """Provide TeamAnalysisService instance."""
+    return TeamAnalysisService(
+        team_repo=team_repo,
+        match_repo=match_repo,
+        perf_repo=perf_repo,
+        training_repo=training_repo,
+        settings=settings,
+    )
+
+
+def get_coaching_services(
+    team_repo: TeamRepository = Depends(get_team_repository),
+    player_repo: PlayerRepository = Depends(get_player_repository),
+    perf_repo: PerformanceRepository = Depends(get_performance_repository),
+    training_repo: TrainingRepository = Depends(get_training_repository),
+    settings: Settings = Depends(get_settings),
+) -> tuple[StrengthWeaknessService, CoachingService]:
+    """Provide StrengthWeaknessService and CoachingService pair."""
+    engine = AnalysisEngineService(
+        perf_repo=perf_repo,
+        player_repo=player_repo,
+        team_repo=team_repo,
+        training_repo=training_repo,
+    )
+    assessor = StrengthWeaknessService(
+        analysis_engine=engine,
+        perf_repo=perf_repo,
+        settings=settings,
+    )
+    coach_svc = CoachingService(
+        strength_weakness=assessor,
+        team_repo=team_repo,
+        training_repo=training_repo,
+        settings=settings,
+    )
+    return assessor, coach_svc
 
 
 @router.post(
@@ -179,4 +251,98 @@ def reject_action(
     return AiActionOutcomeResponse(
         action=to_action_response(action),
         system_message=to_message_response(sys_msg),
+    )
+
+
+@router.post(
+    "/teams/{team_id}/insights",
+    response_model=TeamInsightsResponse,
+    dependencies=[
+        Depends(require_roles(UserRole.ADMIN, UserRole.MANAGER, UserRole.COACH)),
+        Depends(require_csrf),
+    ],
+)
+def get_team_coaching_insights(
+    team_id: str,
+    payload: TeamInsightsRequest,
+    current_user: UserRecord = Depends(get_current_user),
+    service: TeamAnalysisService = Depends(get_team_analysis_service),
+    settings: Settings = Depends(get_settings),
+) -> TeamInsightsResponse:
+    """Generate deterministic team performance analysis plus guarded AI coaching summary."""
+    rate_limiter.check_and_record(
+        f"ai:insights:user:{current_user.user_id}",
+        max_attempts=settings.rate_limit_ai_max_attempts,
+        window_seconds=settings.rate_limit_ai_window_seconds,
+    )
+    cleaned_question = clean_text(payload.question)
+    if len(cleaned_question) < 3:
+        raise ValidationDomainError("Question must be at least 3 characters long.")
+    return service.answer_team_insight_question(
+        team_id,
+        question=cleaned_question,
+        current_user=current_user,
+        match_format=payload.match_format,
+        start_date=payload.start_date,
+        end_date=payload.end_date,
+        recent_matches=payload.recent_matches,
+    )
+
+
+@router.post(
+    "/players/{player_id}/analyze",
+    response_model=PlayerAnalyzeResponse,
+    dependencies=[
+        Depends(require_roles(UserRole.ADMIN, UserRole.MANAGER, UserRole.COACH)),
+        Depends(require_csrf),
+    ],
+)
+def analyze_player_coaching(
+    player_id: str,
+    payload: PlayerAnalyzeRequest = Body(default_factory=PlayerAnalyzeRequest),
+    current_user: UserRecord = Depends(get_current_user),
+    services: tuple[StrengthWeaknessService, CoachingService] = Depends(get_coaching_services),
+    settings: Settings = Depends(get_settings),
+) -> PlayerAnalyzeResponse:
+    """Run evidence-based player assessment and draft recommendation preview (draft not saved yet)."""
+    rate_limiter.check_and_record(
+        f"ai:player-analyze:user:{current_user.user_id}",
+        max_attempts=settings.rate_limit_ai_max_attempts,
+        window_seconds=settings.rate_limit_ai_window_seconds,
+    )
+    assessor, coaching = services
+    assessment = assessor.assess_player(
+        player_id,
+        current_user=current_user,
+        match_format=payload.match_format,
+        recent_matches=payload.recent_matches,
+        use_llm_explanation=True,
+    )
+    draft = coaching.generate_player_recommendation(
+        player_id,
+        current_user=current_user,
+        plan_scope=payload.plan_scope,
+        duration_days=payload.duration_days,
+        match_format=payload.match_format,
+        coach_objectives=payload.coach_objectives,
+        use_llm=True,
+    )
+    return PlayerAnalyzeResponse(assessment=assessment, draft_recommendation=draft)
+
+
+@router.get("/players/{player_id}/recommendations", response_model=list[TrainingPlanResponse])
+def list_player_recommendations(
+    player_id: str,
+    current_user: UserRecord = Depends(get_current_user),
+    player_repo: PlayerRepository = Depends(get_player_repository),
+    plan_service: TrainingPlanService = Depends(get_training_plan_service),
+) -> list[TrainingPlanResponse]:
+    """List saved training plans / coaching recommendations targeting an authorized player."""
+    player = player_repo.get_by_id(player_id, include_archived=True)
+    if not player:
+        raise NotFoundError("Player not found.")
+    return plan_service.list_plans(
+        player.team_id,
+        current_user=current_user,
+        player_id=player_id,
     )

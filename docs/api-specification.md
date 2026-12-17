@@ -60,6 +60,8 @@ Base prefix for application endpoints: `/api/v1`
 | `GET` | `/api/v1/players/{player_id}/stats` | Get player career/format stats, recent form & history (`format`, date range) | Team `manager`, `coach`, `admin`, Self (`player`) |
 | `GET` | `/api/v1/teams/{team_id}/stats/leaderboard` | Get team batting/bowling leaderboards (`format`, date range) | Team Member, `admin` |
 | `GET` | `/api/v1/teams/{team_id}/analytics` | Get deterministic team analytics (outcomes, win %, attendance, top performers) | Team Member, `admin` |
+| `POST` | `/api/v1/teams/{team_id}/analytics/compare` | Side-by-side comparison of 2–5 team players with format consistency & caveats | Team `manager`, `coach`, `admin` (+ CSRF) |
+| `GET` | `/api/v1/players/{player_id}/progress` | Baseline vs post-plan/recent metric progression & descriptive disclaimers | Team `manager`, `coach`, `admin`, Self (`player`) |
 
 ## 7. Training & Attendance
 | Method | Endpoint | Purpose | Allowed Roles |
@@ -70,6 +72,15 @@ Base prefix for application endpoints: `/api/v1`
 | `PUT` | `/api/v1/training/sessions/{session_id}/attendance` | Mark attendance (`present`, `absent`, `excused`, `not_recorded`) | Team `manager`, `coach`, `admin` |
 | `GET` | `/api/v1/training/sessions/{session_id}/attendance` | View session attendance roster | Team Member, `admin` |
 | `GET` | `/api/v1/players/{player_id}/attendance` | View player attendance history & percentage | Team `manager`, `coach`, `admin`, Self (`player`) |
+| `POST` | `/api/v1/teams/{team_id}/training-plans` | Save draft personalized or group training plan | Team `manager`, `coach`, `admin` (+ CSRF) |
+| `GET` | `/api/v1/teams/{team_id}/training-plans` | List team training plans (filtered to self for `player`) | Team Member, `admin` (Self-filtered for `player`) |
+| `GET` | `/api/v1/training-plans/{plan_id}` | Get training plan details, baseline snapshot & linked sessions | Team `manager`, `coach`, `admin`, Self (`player`) |
+| `PUT` | `/api/v1/training-plans/{plan_id}` | Revise draft or approved plan (bumps version, returns `approved` to `draft`) | Team `manager`, `coach`, `admin` (+ CSRF) |
+| `POST` | `/api/v1/training-plans/{plan_id}/approve` | Approve draft training plan for scheduling | Team `manager`, `coach`, `admin` (+ CSRF) |
+| `POST` | `/api/v1/training-plans/{plan_id}/complete` | Mark approved or active training plan completed | Team `manager`, `coach`, `admin` (+ CSRF) |
+| `POST` | `/api/v1/training-plans/{plan_id}/cancel` | Cancel draft, approved, or active training plan | Team `manager`, `coach`, `admin` (+ CSRF) |
+| `POST` | `/api/v1/training-plans/{plan_id}/schedule` | Schedule approved/active plan activity into `training_sessions` with conflict checks | Team `manager`, `coach`, `admin` (+ CSRF) |
+| `GET` | `/api/v1/training-plans/{plan_id}/progress` | Evaluate post-plan metrics & linked training attendance | Team `manager`, `coach`, `admin`, Self (`player`) |
 
 ## 8. AI Agent & Assistant (`/api/v1/ai`)
 
@@ -84,9 +95,9 @@ Base prefix for application endpoints: `/api/v1`
 | `POST` | `/api/v1/ai/actions/{action_id}/confirm` | Atomically confirm & execute pending match/training proposal | Owner + Live Role/Team Recheck (+ CSRF) |
 | `POST` | `/api/v1/ai/actions/{action_id}/reject` | Reject/cancel pending proposal without mutating domain records | Owner (+ CSRF) |
 
-### Phase 6 — Personalized AI Performance Analysis & Insights (Pending Phase 6)
+### Phase 6 — AI Coaching Analysis, Team Insights & Plan Proposals (Implemented)
 | Method | Endpoint | Purpose | Allowed Roles |
 | :--- | :--- | :--- | :--- |
-| `POST` | `/api/v1/ai/players/{player_id}/analyze` | Generate AI performance analysis & training plan | Team `manager`, `admin` |
-| `GET` | `/api/v1/ai/players/{player_id}/recommendations` | Get saved AI recommendations | Team `manager`, `admin`, Self (`player`) |
-| `POST` | `/api/v1/ai/teams/{team_id}/insights` | Scoped team analytics insight query | Team `manager`, `admin` |
+| `POST` | `/api/v1/ai/players/{player_id}/analyze` | Generate deterministic + guarded Gemini assessment & draft plan preview | Team `manager`, `coach`, `admin` (+ CSRF + Rate Limit) |
+| `GET` | `/api/v1/ai/players/{player_id}/recommendations` | Get saved training plans / coaching recommendations for player | Team `manager`, `coach`, `admin`, Self (`player`) |
+| `POST` | `/api/v1/ai/teams/{team_id}/insights` | Scoped team analytics & guarded Gemini coaching insights | Team `manager`, `coach`, `admin` (+ CSRF + Rate Limit) |

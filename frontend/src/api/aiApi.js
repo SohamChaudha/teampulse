@@ -47,7 +47,7 @@ export function rejectAiAction(actionId) {
   });
 }
 
-// Phase 6: Personalized player analysis & insights (pending backend Phase 6)
+// Phase 6: Personalized player analysis, saved plans & team insights
 export function analyzePlayerPerformance(playerId, payload = {}) {
   return apiRequest(`${API_V1_PREFIX}/ai/players/${encodeURIComponent(playerId)}/analyze`, {
     method: 'POST',

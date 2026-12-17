@@ -5,6 +5,7 @@ import {
   queryTeamInsights,
 } from '../api/aiApi.js';
 import { listTeamPlayers } from '../api/playersApi.js';
+import { approveTrainingPlan, createTrainingPlan } from '../api/trainingApi.js';
 import AiAssistantPanel from '../components/ai/AiAssistantPanel.jsx';
 import PlayerAnalysisPanel from '../components/ai/PlayerAnalysisPanel.jsx';
 import TeamInsightsPanel from '../components/ai/TeamInsightsPanel.jsx';
@@ -24,8 +25,13 @@ export default function AiCoachPage() {
   const [players, setPlayers] = useState([]);
   const [selectedPlayerId, setSelectedPlayerId] = useState('');
   const [recommendations, setRecommendations] = useState([]);
+  const [latestAnalysis, setLatestAnalysis] = useState(null);
+  const [planScope, setPlanScope] = useState('weekly');
+  const [matchFormat, setMatchFormat] = useState('');
+  const [coachObjectives, setCoachObjectives] = useState('');
   const [loadingRecs, setLoadingRecs] = useState(false);
   const [analyzing, setAnalyzing] = useState(false);
+  const [savingDraft, setSavingDraft] = useState(false);
   const [playersError, setPlayersError] = useState(null);
   const [recsError, setRecsError] = useState(null);
 
@@ -35,6 +41,7 @@ export default function AiCoachPage() {
   useEffect(() => {
     if (!activeTeamId) return;
     setPlayersError(null);
+    setLatestAnalysis(null);
 
     if (isPlayerRole && user?.player_id) {
       setSelectedPlayerId(user.player_id);
@@ -73,6 +80,7 @@ export default function AiCoachPage() {
 
   useEffect(() => {
     if (selectedPlayerId) {
+      setLatestAnalysis(null);
       loadRecommendations(selectedPlayerId);
     }
   }, [selectedPlayerId, loadRecommendations]);
@@ -81,12 +89,59 @@ export default function AiCoachPage() {
     setAnalyzing(true);
     setRecsError(null);
     try {
-      await analyzePlayerPerformance(playerId);
+      const payload = { plan_scope: planScope };
+      if (planScope === 'custom') payload.duration_days = 14;
+      if (matchFormat) payload.match_format = matchFormat;
+      if (coachObjectives.trim()) payload.coach_objectives = coachObjectives.trim();
+      const result = await analyzePlayerPerformance(playerId, payload);
+      if (result?.assessment || result?.draft_recommendation) {
+        setLatestAnalysis(result);
+      }
       await loadRecommendations(playerId);
     } catch (err) {
       setRecsError(err);
     } finally {
       setAnalyzing(false);
+    }
+  };
+
+  const handleSaveDraft = async (draft) => {
+    if (!activeTeamId || !draft) return;
+    setSavingDraft(true);
+    setRecsError(null);
+    try {
+      await createTrainingPlan(activeTeamId, {
+        target_type: 'player',
+        player_id: draft.player_id,
+        target_player_ids: [draft.player_id],
+        title: draft.title,
+        plan_scope: draft.plan_scope,
+        duration_days: draft.duration_days,
+        match_format: draft.match_format,
+        analysis_period_start: draft.analysis_period_start,
+        analysis_period_end: draft.analysis_period_end,
+        objectives: draft.objectives,
+        evidence_snapshot: draft.evidence_snapshot || {},
+        activities: draft.activities || [],
+        baseline_metrics: draft.baseline_metrics || {},
+        source: 'ai_generated',
+      });
+      setLatestAnalysis(null);
+      await loadRecommendations(draft.player_id);
+    } catch (err) {
+      setRecsError(err);
+    } finally {
+      setSavingDraft(false);
+    }
+  };
+
+  const handleApprovePlan = async (planId) => {
+    setRecsError(null);
+    try {
+      await approveTrainingPlan(planId);
+      if (selectedPlayerId) await loadRecommendations(selectedPlayerId);
+    } catch (err) {
+      setRecsError(err);
     }
   };
 
@@ -122,12 +177,22 @@ export default function AiCoachPage() {
           selectedPlayerId={selectedPlayerId}
           onSelectPlayer={setSelectedPlayerId}
           recommendations={recommendations}
+          latestAnalysis={latestAnalysis}
+          planScope={planScope}
+          onChangePlanScope={setPlanScope}
+          matchFormat={matchFormat}
+          onChangeMatchFormat={setMatchFormat}
+          coachObjectives={coachObjectives}
+          onChangeCoachObjectives={setCoachObjectives}
           loading={loadingRecs}
           analyzing={analyzing}
+          savingDraft={savingDraft}
           error={recsError}
           canTrigger={allowTrigger}
           canSelectOtherPlayers={!isPlayerRole}
           onAnalyze={handleAnalyzePlayer}
+          onSaveDraft={handleSaveDraft}
+          onApprovePlan={handleApprovePlan}
         />
       )}
 

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { getPlayer } from '../api/playersApi.js';
-import { getPlayerStats } from '../api/statsApi.js';
+import { getPlayerProgress, getPlayerStats } from '../api/statsApi.js';
 import { getPlayerAttendance } from '../api/trainingApi.js';
 import AttendanceRing from '../components/charts/AttendanceRing.jsx';
 import Badge from '../components/ui/Badge.jsx';
@@ -19,6 +19,7 @@ export default function PlayerDetailPage() {
   const [statsError, setStatsError] = useState(null);
   const [attendanceData, setAttendanceData] = useState(null);
   const [attendanceError, setAttendanceError] = useState(null);
+  const [progressData, setProgressData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
@@ -31,15 +32,19 @@ export default function PlayerDetailPage() {
       const playerProfile = await getPlayer(playerId);
       setPlayer(playerProfile);
 
-      const [statsRes, attRes] = await Promise.allSettled([
+      const [statsRes, attRes, progRes] = await Promise.allSettled([
         getPlayerStats(playerId),
         getPlayerAttendance(playerId),
+        getPlayerProgress(playerId),
       ]);
       if (statsRes.status === 'fulfilled') setStatsData(statsRes.value);
       else setStatsError(statsRes.reason);
 
       if (attRes.status === 'fulfilled') setAttendanceData(attRes.value);
       else setAttendanceError(attRes.reason);
+
+      if (progRes.status === 'fulfilled') setProgressData(progRes.value);
+      else setProgressData(null);
     } catch (err) {
       setError(err);
     } finally {
@@ -154,6 +159,47 @@ export default function PlayerDetailPage() {
           )}
         </Card>
       </div>
+
+      {progressData && (
+        <Card
+          title="Performance Progression & Training Plans"
+          actions={
+            <Badge variant={progressData.insufficient_data ? 'warning' : 'info'}>
+              Active/Completed Plans: {progressData.active_or_completed_plans_count ?? 0}
+            </Badge>
+          }
+        >
+          <div className="stack" style={{ fontSize: '0.9rem' }}>
+            {Array.isArray(progressData.observations) && progressData.observations.length > 0 && (
+              <ul style={{ margin: '0 0 0 18px' }}>
+                {progressData.observations.map((obs, idx) => (
+                  <li key={idx}>{obs}</li>
+                ))}
+              </ul>
+            )}
+
+            {Array.isArray(progressData.recent_vs_baseline_deltas) &&
+              progressData.recent_vs_baseline_deltas.length > 0 && (
+                <div>
+                  <strong>Recent vs Baseline Window:</strong>
+                  <ul style={{ margin: '4px 0 0 18px' }}>
+                    {progressData.recent_vs_baseline_deltas.map((d) => (
+                      <li key={d.metric_name}>
+                        <strong>{d.metric_name}:</strong> {d.note} ({d.direction})
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+            {Array.isArray(progressData.disclaimers) && progressData.disclaimers.length > 0 && (
+              <div className="muted" style={{ fontSize: '0.8rem' }}>
+                {progressData.disclaimers.join(' ')}
+              </div>
+            )}
+          </div>
+        </Card>
+      )}
     </div>
   );
 }

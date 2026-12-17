@@ -4,11 +4,13 @@ import { listTeamPlayers } from '../api/playersApi.js';
 import {
   createTrainingSession,
   getSessionAttendance,
+  listTrainingPlans,
   listTrainingSessions,
   markSessionAttendance,
   updateTrainingSession,
 } from '../api/trainingApi.js';
 import AttendanceRoster from '../components/training/AttendanceRoster.jsx';
+import TrainingPlanSection from '../components/training/TrainingPlanSection.jsx';
 import TrainingSessionModal from '../components/training/TrainingSessionModal.jsx';
 import Badge from '../components/ui/Badge.jsx';
 import Button from '../components/ui/Button.jsx';
@@ -31,6 +33,7 @@ export default function TrainingPage() {
   const { user } = useAuth();
   const { activeTeamId, activeTeam } = useTeam();
   const [sessions, setSessions] = useState([]);
+  const [plans, setPlans] = useState([]);
   const [players, setPlayers] = useState([]);
   const [selectedSession, setSelectedSession] = useState(null);
   const [attendanceRecords, setAttendanceRecords] = useState([]);
@@ -47,9 +50,10 @@ export default function TrainingPage() {
     if (!activeTeamId) return;
     setLoading(true);
     setError(null);
-    const [sessionsRes, playersRes] = await Promise.allSettled([
+    const [sessionsRes, playersRes, plansRes] = await Promise.allSettled([
       listTrainingSessions(activeTeamId),
       listTeamPlayers(activeTeamId),
+      listTrainingPlans(activeTeamId),
     ]);
 
     if (sessionsRes.status === 'fulfilled') {
@@ -67,6 +71,11 @@ export default function TrainingPage() {
 
     if (playersRes.status === 'fulfilled') {
       setPlayers(playersRes.value);
+    }
+    if (plansRes.status === 'fulfilled') {
+      setPlans(plansRes.value);
+    } else {
+      setPlans([]);
     }
     setLoading(false);
   }, [activeTeamId]);
@@ -203,6 +212,14 @@ export default function TrainingPage() {
             )}
           </Card>
         </div>
+      )}
+
+      {!loading && !error && (
+        <TrainingPlanSection
+          plans={plans}
+          allowManage={allowManage}
+          onChanged={loadTrainingData}
+        />
       )}
 
       <TrainingSessionModal

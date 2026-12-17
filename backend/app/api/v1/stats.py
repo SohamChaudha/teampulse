@@ -18,14 +18,17 @@ from app.repositories.base import (
     TeamRepository,
     TrainingRepository,
 )
+from app.schemas.analysis import PlayerComparisonReport, PlayerComparisonRequest
 from app.schemas.analytics import (
     PlayerAnalyticsResponse,
     TeamAnalyticsResponse,
     TeamLeaderboardResponse,
 )
 from app.schemas.performance import PerformanceResponse, PerformanceUpsertRequest
+from app.services.analysis_engine import AnalysisEngineService
 from app.services.analytics_service import AnalyticsService
 from app.services.performance_service import PerformanceService
+from app.services.player_comparison_service import PlayerComparisonService
 
 router = APIRouter(tags=["Statistics"])
 
@@ -59,6 +62,26 @@ def get_analytics_service(
         player_repo=player_repo,
         team_repo=team_repo,
         training_repo=training_repo,
+    )
+
+
+def get_player_comparison_service(
+    perf_repo: PerformanceRepository = Depends(get_performance_repository),
+    player_repo: PlayerRepository = Depends(get_player_repository),
+    team_repo: TeamRepository = Depends(get_team_repository),
+    training_repo: TrainingRepository = Depends(get_training_repository),
+) -> PlayerComparisonService:
+    """Provide PlayerComparisonService instance."""
+    engine = AnalysisEngineService(
+        perf_repo=perf_repo,
+        player_repo=player_repo,
+        team_repo=team_repo,
+        training_repo=training_repo,
+    )
+    return PlayerComparisonService(
+        analysis_engine=engine,
+        player_repo=player_repo,
+        team_repo=team_repo,
     )
 
 
@@ -148,4 +171,30 @@ def get_team_analytics(
         match_format=str(match_format) if match_format else None,
         start_date=start_date,
         end_date=end_date,
+    )
+
+
+@router.post(
+    "/teams/{team_id}/analytics/compare",
+    response_model=PlayerComparisonReport,
+    dependencies=[
+        Depends(require_roles(UserRole.ADMIN, UserRole.MANAGER, UserRole.COACH)),
+        Depends(require_csrf),
+    ],
+)
+def compare_team_players(
+    team_id: str,
+    payload: PlayerComparisonRequest,
+    current_user: UserRecord = Depends(get_current_user),
+    service: PlayerComparisonService = Depends(get_player_comparison_service),
+) -> PlayerComparisonReport:
+    """Compare 2 to 5 players within the same team across consistent format and period rules."""
+    return service.compare_players(
+        team_id,
+        player_ids=payload.player_ids,
+        current_user=current_user,
+        match_format=payload.match_format,
+        start_date=payload.start_date,
+        end_date=payload.end_date,
+        recent_matches=payload.recent_matches,
     )

@@ -105,11 +105,15 @@ def before_tool_security_guard(
             "message": "Identity, role, and team authorization cannot be supplied or overridden by tool arguments.",
         }
 
-    # Early RBAC gate on scheduling tools
+    # Early RBAC gate on scheduling and coaching-plan proposal tools
     if ctx.current_user.role == UserRole.PLAYER and tool_name in {
         "check_scheduling_availability",
         "propose_schedule_match",
         "propose_schedule_training",
+        "propose_training_plan",
+        "propose_approve_training_plan",
+        "propose_schedule_training_plan",
+        "compare_team_players",
     }:
         audit_log(
             "ai_tool_guard_blocked",

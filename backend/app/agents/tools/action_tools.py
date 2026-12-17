@@ -9,6 +9,7 @@ from app.core.exceptions import AuthorizationError, ValidationDomainError
 from app.models.domain import MatchFormat, TrainingType
 from app.schemas.match import MatchCreate
 from app.schemas.training import TrainingSessionCreate
+from app.schemas.training_plan import TrainingPlanScheduleRequest
 from app.utils.sanitize import clean_optional_text, clean_text
 
 _EXTERNAL_AVAILABILITY_CAVEAT = (
@@ -300,6 +301,32 @@ def execute_confirmed_schedule_action(
             ctx.team_id, training_payload, current_user=ctx.current_user
         )
         return created.model_dump()
+
+    if action_type == "save_training_plan":
+        saved = ctx.training_plan_service.save_draft_from_payload(
+            ctx.team_id, payload=payload, current_user=ctx.current_user
+        )
+        return saved.model_dump()
+
+    if action_type == "approve_training_plan":
+        plan_id = str(payload.get("plan_id") or "").strip()
+        if not plan_id:
+            raise ValidationDomainError("Missing plan_id in confirmation payload.")
+        approved = ctx.training_plan_service.approve_plan(
+            plan_id, current_user=ctx.current_user
+        )
+        return approved.model_dump()
+
+    if action_type == "schedule_training_plan":
+        plan_id = str(payload.get("plan_id") or "").strip()
+        schedule_raw = payload.get("schedule")
+        if not plan_id or not isinstance(schedule_raw, dict):
+            raise ValidationDomainError("Missing plan_id or schedule payload in confirmation.")
+        schedule_req = TrainingPlanScheduleRequest(**schedule_raw)
+        scheduled = ctx.training_plan_service.schedule_plan_session(
+            plan_id, schedule_req, current_user=ctx.current_user
+        )
+        return scheduled.model_dump()
 
     raise ValidationDomainError(f"Unsupported pending action type '{action_type}'.")
 

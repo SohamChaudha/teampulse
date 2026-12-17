@@ -130,7 +130,12 @@ class AiConfirmationService:
                     raise NotFoundError("Internal opponent team not found.")
                 if current_user.role != UserRole.ADMIN and opp_team.manager_user_id != current_user.user_id:
                     raise AuthorizationError("Authorization for internal opponent team has changed.")
-        elif action.action_type == "schedule_training":
+        elif action.action_type in {
+            "schedule_training",
+            "save_training_plan",
+            "approve_training_plan",
+            "schedule_training_plan",
+        }:
             allowed = (
                 current_user.role == UserRole.ADMIN
                 or team.manager_user_id == current_user.user_id
@@ -141,7 +146,7 @@ class AiConfirmationService:
             )
             if not allowed:
                 raise AuthorizationError(
-                    "Insufficient permissions to confirm training scheduling for this team."
+                    "Insufficient permissions to confirm training actions for this team."
                 )
         else:
             raise ValidationDomainError(f"Unsupported action type '{action.action_type}'.")

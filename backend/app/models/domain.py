@@ -356,3 +356,59 @@ class AiPendingActionRecord:
     resolved_at: str | None = None
     result: dict[str, Any] | None = None
     error_message: str | None = None
+
+
+class EvidenceSufficiency(StrEnum):
+    """Confidence tier determined strictly by sample size."""
+
+    INSUFFICIENT = "insufficient"
+    LOW_CONFIDENCE = "low_confidence"
+    SUFFICIENT = "sufficient"
+
+
+class TrainingPlanStatus(StrEnum):
+    """Lifecycle states for saved and approved training plans."""
+
+    DRAFT = "draft"
+    APPROVED = "approved"
+    ACTIVE = "active"
+    COMPLETED = "completed"
+    CANCELLED = "cancelled"
+
+
+class TrainingPlanScope(StrEnum):
+    """Supported duration scopes for training plans."""
+
+    SINGLE_SESSION = "single_session"
+    WEEKLY = "weekly"
+    CUSTOM = "custom"
+
+
+@dataclass
+class TrainingPlanRecord:
+    """Persisted training plan with baseline evidence snapshot and approval metadata."""
+
+    plan_id: str
+    team_id: str
+    target_type: str
+    title: str
+    plan_scope: TrainingPlanScope
+    duration_days: int
+    objectives: str
+    created_by: str
+    player_id: str | None = None
+    target_player_ids: list[str] = field(default_factory=list)
+    match_format: str | None = None
+    analysis_period_start: str | None = None
+    analysis_period_end: str | None = None
+    evidence_snapshot: dict[str, Any] = field(default_factory=dict)
+    activities: list[dict[str, Any]] = field(default_factory=list)
+    baseline_metrics: dict[str, Any] = field(default_factory=dict)
+    status: TrainingPlanStatus = TrainingPlanStatus.DRAFT
+    source: str = "ai_generated"
+    version: int = 1
+    approved_by: str | None = None
+    approved_at: str | None = None
+    created_at: str = ""
+    updated_at: str = ""
+    linked_session_ids: list[str] = field(default_factory=list)

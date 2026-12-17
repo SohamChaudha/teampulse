@@ -6,6 +6,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass, field
 from typing import Any
 
+from app.core.config import Settings
 from app.core.exceptions import AuthorizationError
 from app.models.domain import UserRecord
 from app.repositories.match_repository import SqliteMatchRepository
@@ -13,14 +14,22 @@ from app.repositories.performance_repository import SqlitePerformanceRepository
 from app.repositories.player_repository import SqlitePlayerRepository
 from app.repositories.sqlite_db import SqliteDatabase
 from app.repositories.team_repository import SqliteTeamRepository
+from app.repositories.training_plan_repository import SqliteTrainingPlanRepository
 from app.repositories.training_repository import SqliteTrainingRepository
 from app.repositories.user_repository import SqliteUserRepository
+from app.services.analysis_engine import AnalysisEngineService
 from app.services.analytics_service import AnalyticsService
+from app.services.coaching_service import CoachingService
+from app.services.improvement_tracking_service import ImprovementTrackingService
 from app.services.match_service import MatchService
 from app.services.performance_service import PerformanceService
+from app.services.player_comparison_service import PlayerComparisonService
 from app.services.player_service import PlayerService
 from app.services.scheduling_service import SchedulingService
+from app.services.strength_weakness_service import StrengthWeaknessService
+from app.services.team_analysis_service import TeamAnalysisService
 from app.services.team_service import TeamService
+from app.services.training_plan_service import TrainingPlanService
 from app.services.training_service import TrainingService
 
 
@@ -38,6 +47,13 @@ class AgentExecutionContext:
     training_service: TrainingService
     analytics_service: AnalyticsService
     scheduling_service: SchedulingService
+    analysis_engine: AnalysisEngineService
+    strength_weakness: StrengthWeaknessService
+    coaching_service: CoachingService
+    team_analysis: TeamAnalysisService
+    player_comparison: PlayerComparisonService
+    training_plan_service: TrainingPlanService
+    improvement_tracking: ImprovementTrackingService
     match_repo: SqliteMatchRepository
     training_repo: SqliteTrainingRepository
     conversation_id: str | None = None
@@ -53,6 +69,7 @@ class AgentExecutionContext:
         team_id: str,
         timezone: str = "UTC",
         conversation_id: str | None = None,
+        settings: Settings | None = None,
     ) -> "AgentExecutionContext":
         """Build an isolated execution context wired to existing SQLite repositories."""
         user_repo = SqliteUserRepository(db)
@@ -61,7 +78,58 @@ class AgentExecutionContext:
         match_repo = SqliteMatchRepository(db)
         perf_repo = SqlitePerformanceRepository(db)
         training_repo = SqliteTrainingRepository(db)
+        plan_repo = SqliteTrainingPlanRepository(db)
         scheduling_service = SchedulingService()
+        training_service = TrainingService(
+            training_repo=training_repo,
+            team_repo=team_repo,
+            player_repo=player_repo,
+            user_repo=user_repo,
+            scheduling_service=scheduling_service,
+        )
+        training_plan_service = TrainingPlanService(
+            plan_repo=plan_repo,
+            team_repo=team_repo,
+            player_repo=player_repo,
+            training_service=training_service,
+        )
+        analysis_engine = AnalysisEngineService(
+            perf_repo=perf_repo,
+            player_repo=player_repo,
+            team_repo=team_repo,
+            training_repo=training_repo,
+        )
+        strength_weakness = StrengthWeaknessService(
+            analysis_engine=analysis_engine,
+            perf_repo=perf_repo,
+            settings=settings,
+        )
+        coaching_service = CoachingService(
+            strength_weakness=strength_weakness,
+            team_repo=team_repo,
+            training_repo=training_repo,
+            settings=settings,
+        )
+        team_analysis = TeamAnalysisService(
+            team_repo=team_repo,
+            match_repo=match_repo,
+            perf_repo=perf_repo,
+            training_repo=training_repo,
+            settings=settings,
+        )
+        player_comparison = PlayerComparisonService(
+            analysis_engine=analysis_engine,
+            player_repo=player_repo,
+            team_repo=team_repo,
+        )
+        improvement_tracking = ImprovementTrackingService(
+            plan_repo=plan_repo,
+            team_repo=team_repo,
+            player_repo=player_repo,
+            perf_repo=perf_repo,
+            training_repo=training_repo,
+            analysis_engine=analysis_engine,
+        )
 
         return cls(
             current_user=current_user,
@@ -83,13 +151,7 @@ class AgentExecutionContext:
                 player_repo=player_repo,
                 team_repo=team_repo,
             ),
-            training_service=TrainingService(
-                training_repo=training_repo,
-                team_repo=team_repo,
-                player_repo=player_repo,
-                user_repo=user_repo,
-                scheduling_service=scheduling_service,
-            ),
+            training_service=training_service,
             analytics_service=AnalyticsService(
                 perf_repo=perf_repo,
                 match_repo=match_repo,
@@ -98,6 +160,13 @@ class AgentExecutionContext:
                 training_repo=training_repo,
             ),
             scheduling_service=scheduling_service,
+            analysis_engine=analysis_engine,
+            strength_weakness=strength_weakness,
+            coaching_service=coaching_service,
+            team_analysis=team_analysis,
+            player_comparison=player_comparison,
+            training_plan_service=training_plan_service,
+            improvement_tracking=improvement_tracking,
             match_repo=match_repo,
             training_repo=training_repo,
             conversation_id=conversation_id,

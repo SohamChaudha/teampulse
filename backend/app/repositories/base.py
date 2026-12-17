@@ -279,3 +279,29 @@ class AiRepository(ABC):
     def reject_pending_action(
         self, action_id: str, *, user_id: str, now_iso: str
     ) -> tuple[str, AiPendingActionRecord | None]: ...
+
+
+class TrainingPlanRepository(ABC):
+    """Persistence interface for saved/approved training plans and linked sessions."""
+
+    @abstractmethod
+    def create(self, plan: Any) -> Any: ...
+
+    @abstractmethod
+    def get_by_id(self, plan_id: str) -> Any | None: ...
+
+    @abstractmethod
+    def list_by_team(
+        self, team_id: str, *, player_id: str | None = None, status: str | None = None
+    ) -> list[Any]: ...
+
+    @abstractmethod
+    def update(self, plan: Any) -> Any: ...
+
+    @abstractmethod
+    def link_session(
+        self, plan_id: str, session_id: str, *, activity_index: int = 0, created_at: str
+    ) -> None: ...
+
+    @abstractmethod
+    def list_linked_session_links(self, plan_id: str) -> list[dict[str, Any]]: ...
