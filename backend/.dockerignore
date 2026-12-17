@@ -1,0 +1,43 @@
+# Environments & Secrets (NEVER bake into image)
+.env
+.env.*
+*.pem
+*.key
+*.crt
+*.p12
+secrets/
+credentials.json
+.aws/
+
+# Local Virtual Environments
+.venv/
+venv/
+env/
+ENV/
+
+# Local Databases & Backups (must come from mounted volumes or AWS DynamoDB at runtime)
+data/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+
+# Python Caches & Artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.coverage
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+
+# Tests, Docs & Meta Files
+tests/
+Dockerfile
+.dockerignore
+*.md
+*.log
+.git/
+.gitignore
