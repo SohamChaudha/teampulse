@@ -1,0 +1,45 @@
+name: teampulse
+
+services:
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+
+    image: teampulse-backend:1.0
+
+    env_file:
+      - .env.docker-test
+
+    ports:
+      - "127.0.0.1:8000:8000"
+
+    networks:
+      teampulse-network:
+        aliases:
+          - teampulse-backend
+
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+
+    image: teampulse-frontend:1.0
+
+    ports:
+      - "127.0.0.1:3000:80"
+
+    depends_on:
+      backend:
+        condition: service_healthy
+
+    networks:
+      - teampulse-network
+
+    restart: unless-stopped
+
+networks:
+  teampulse-network:
+    driver: bridge
