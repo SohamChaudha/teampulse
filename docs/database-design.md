@@ -1,4 +1,7 @@
-# TeamPulse – DynamoDB Database Design
+# TeamPulse – DynamoDB Database Design (Phase 1 Draft — Superseded by Phase 7.5)
+
+> [!IMPORTANT]
+> This Phase 1 architectural sketch has been superseded by the finalized Phases 1–6 aligned **9-table DynamoDB specification** in [dynamodb-design.md](file:///home/soham28/Teampulse/docs/dynamodb-design.md), including `teampulse_schedules`, `teampulse_ai_conversations`, `teampulse_training_plans`, atomic uniqueness sentinels, and `KEYS_ONLY` strongly consistent lookup rules.
 
 ## 1. Design Philosophy
 

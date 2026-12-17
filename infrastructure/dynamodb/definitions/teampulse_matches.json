@@ -1,0 +1,41 @@
+{
+  "TableName": "teampulse_matches",
+  "AttributeDefinitions": [
+    { "AttributeName": "pk", "AttributeType": "S" },
+    { "AttributeName": "sk", "AttributeType": "S" },
+    { "AttributeName": "team_id", "AttributeType": "S" },
+    { "AttributeName": "start_time", "AttributeType": "S" },
+    { "AttributeName": "opponent_team_id", "AttributeType": "S" }
+  ],
+  "KeySchema": [
+    { "AttributeName": "pk", "KeyType": "HASH" },
+    { "AttributeName": "sk", "KeyType": "RANGE" }
+  ],
+  "GlobalSecondaryIndexes": [
+    {
+      "IndexName": "team-match-time-index",
+      "KeySchema": [
+        { "AttributeName": "team_id", "KeyType": "HASH" },
+        { "AttributeName": "start_time", "KeyType": "RANGE" }
+      ],
+      "Projection": { "ProjectionType": "ALL" }
+    },
+    {
+      "IndexName": "opp-match-time-index",
+      "KeySchema": [
+        { "AttributeName": "opponent_team_id", "KeyType": "HASH" },
+        { "AttributeName": "start_time", "KeyType": "RANGE" }
+      ],
+      "Projection": { "ProjectionType": "ALL" }
+    }
+  ],
+  "BillingMode": "PAY_PER_REQUEST",
+  "TableClass": "STANDARD",
+  "DeletionProtectionEnabled": true,
+  "Tags": [
+    { "Key": "Project", "Value": "TeamPulse" },
+    { "Key": "Environment", "Value": "dev" },
+    { "Key": "ManagedBy", "Value": "cli-script" },
+    { "Key": "Phase", "Value": "7.6" }
+  ]
+}
