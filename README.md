@@ -176,11 +176,17 @@ TeamPulse defaults to `DATABASE_BACKEND=sqlite`. To run against AWS DynamoDB (`a
 
 ```bash
 # Run DynamoDB repository unit & dual-backend contract parity tests (offline)
-pytest tests/test_dynamodb_repositories.py tests/test_repository_contracts.py -v
+pytest tests/test_dynamodb_repositories.py tests/test_repository_contracts.py tests/test_migration_sqlite_to_dynamodb.py tests/test_dynamodb_integration.py tests/test_dynamodb_concurrency_and_reliability.py -v
 
 # Opt-in live AWS Sydney connectivity + isolated synthetic roundtrip (requires active teampulse session)
-RUN_LIVE_DYNAMODB_TESTS=1 pytest tests/test_dynamodb_connectivity.py tests/test_repository_contracts.py -v
+RUN_LIVE_DYNAMODB_TESTS=1 pytest tests/test_dynamodb_connectivity.py tests/test_repository_contracts.py tests/test_dynamodb_concurrency_and_reliability.py -v
+
+# Phase 7.9 SQLite -> AWS DynamoDB Migration (dry-run by default; --execute creates backup, migrates, and verifies)
+python -m app.scripts.migrate_sqlite_to_dynamodb --aws-profile teampulse --aws-region ap-southeast-2
+python -m app.scripts.migrate_sqlite_to_dynamodb --execute --aws-profile teampulse --aws-region ap-southeast-2
 ```
+
+See [docs/migration-and-cutover.md](./docs/migration-and-cutover.md) for backup restoration, `.env` cutover settings (`DATABASE_BACKEND=dynamodb`, `AWS_REGION=ap-southeast-2`, `AWS_PROFILE=teampulse`, blank `DYNAMODB_ENDPOINT_URL`), and SQLite rollback instructions.
 
 ### 3. Frontend Tests, Dev Server & Build
 
