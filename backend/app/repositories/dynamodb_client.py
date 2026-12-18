@@ -87,7 +87,13 @@ def translate_dynamo_error(exc: Exception, *, operation: str = "database_operati
         if code in _RETRYABLE_THROTTLE_CODES:
             audit_log("dynamodb_throttled", operation=operation, error_code=code)
             return ServiceUnavailableError("Cloud database capacity is temporarily busy. Please retry.")
-        if code in {"AccessDeniedException", "UnrecognizedClientException", "ExpiredTokenException"}:
+        if code in {
+            "AccessDeniedException",
+            "UnrecognizedClientException",
+            "ExpiredTokenException",
+            "ExpiredToken",
+            "InvalidClientTokenId",
+        }:
             audit_log("dynamodb_access_denied", operation=operation, error_code=code)
             return ServiceUnavailableError("Cloud database access denied or session expired.")
         if code == "ResourceNotFoundException":

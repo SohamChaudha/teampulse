@@ -6,7 +6,8 @@ services:
       context: ./backend
       dockerfile: Dockerfile
 
-    image: teampulse-backend:1.0
+    # Preserves teampulse-backend:1.0 untouched for instant rollback
+    image: teampulse-backend:1.1
 
     env_file:
       - .env.docker
@@ -23,6 +24,19 @@ services:
     volumes:
       - backend-data:/app/backend/data
 
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,noexec,nosuid
+
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+    # Initial limits to be validated against live docker stats measurements
+    mem_limit: 512m
+    cpus: 1.0
+
     networks:
       teampulse-network:
         aliases:
@@ -35,14 +49,28 @@ services:
       context: ./frontend
       dockerfile: Dockerfile
 
-    image: teampulse-frontend:1.0
+    # Preserves teampulse-frontend:1.0 untouched for instant rollback
+    image: teampulse-frontend:1.1
 
     ports:
-      - "127.0.0.1:3000:80"
+      - "127.0.0.1:3000:8080"
 
     depends_on:
       backend:
         condition: service_healthy
+
+    read_only: true
+    tmpfs:
+      - /var/cache/nginx:uid=101,gid=101,size=32m,noexec,nosuid
+      - /tmp:uid=101,gid=101,size=16m,noexec,nosuid
+
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+    mem_limit: 128m
+    cpus: 0.5
 
     networks:
       - teampulse-network

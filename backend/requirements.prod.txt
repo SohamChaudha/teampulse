@@ -1,0 +1,26 @@
+# TeamPulse Backend Production Runtime Dependencies (Python 3.12)
+# Excludes test/audit-only tools (pytest, pip-audit) while retaining runtime transitive deps (httpx for google-adk).
+
+# Web Framework & ASGI Server
+fastapi==0.168.1
+uvicorn[standard]==0.57.0
+
+# Data Validation & Configuration
+pydantic==2.14.4
+pydantic-settings==2.16.4
+email-validator==2.4.0
+python-dotenv==1.2.4
+
+# AWS SDK (DynamoDB + CRT)
+boto3==1.45.0
+botocore[crt]==1.45.0
+awscrt==0.38.0
+
+# Authentication & Password Hashing
+PyJWT==2.15.1
+pwdlib[argon2]==0.4.2
+
+# AI Agent & Gemini (google-adk requires httpx>=0.27,<1 at runtime)
+google-adk==2.16.1
+google-genai==3.9.0
+httpx==0.29.0

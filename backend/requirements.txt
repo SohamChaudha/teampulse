@@ -1,31 +1,9 @@
-# TeamPulse Backend Dependencies (Python 3.12)
+# TeamPulse Backend Full Dependencies (Production + Testing & Security Audit, Python 3.12)
 # Verified and pinned in backend/.venv; cross-platform safe for Ubuntu/Linux and Windows.
 
-# Web Framework & ASGI Server
-fastapi==0.168.1
-uvicorn[standard]==0.57.0
+-r requirements.prod.txt
 
-# Data Validation & Configuration
-pydantic==2.14.4
-pydantic-settings==2.16.4
-email-validator==2.4.0
-python-dotenv==1.2.4
-
-# AWS SDK (DynamoDB + CRT for aws login temporary credentials)
-boto3==1.45.0
-botocore[crt]==1.45.0
-awscrt==0.38.0
-
-# Authentication & Password Hashing (Phase 3+)
-PyJWT==2.15.1
-pwdlib[argon2]==0.4.2
-
-# AI Agent & Gemini (Phase 5+)
-google-adk==2.16.1
-google-genai==3.9.0
-
-# Testing & Security Audit
+# Testing & Security Audit (dev/CI only — excluded from production container)
 pytest==9.2.0
-httpx==0.29.0
 pip-audit==2.10.1
     
