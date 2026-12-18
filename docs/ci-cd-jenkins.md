@@ -1,6 +1,6 @@
 # TeamPulse Jenkins CI/CD Pipeline Guide
 
-This guide documents the production-oriented **Declarative Pipeline** defined in [`Jenkinsfile`](../Jenkinsfile) for building, testing, scanning, and publishing immutable TeamPulse Docker images to **Amazon ECR** (`ap-southeast-2`, AWS Account `075521919275`).
+This guide documents the production-oriented **Declarative Pipeline** defined in [`Jenkinsfile`](../Jenkinsfile) for building, testing, scanning, publishing immutable TeamPulse Docker images to **Amazon ECR** (`ap-southeast-2`, AWS Account `075521919275`), and optionally deploying to production **AWS EC2** (`54.252.71.213`, `https://teampulse.duckdns.org`).
 
 ---
 
@@ -15,9 +15,11 @@ This guide documents the production-oriented **Declarative Pipeline** defined in
 | **5. Build Docker Images & Runtime Smoke Check** | Builds backend and frontend images tagged strictly with `build-<BUILD_NUMBER>-<GIT_SHORT_SHA>`, verifies non-root users (`teampulse` / `nginx`), Python imports, and `nginx -t`. | Docker Engine |
 | **6. Container Vulnerability Scan & Security Gate** | Uses pinned `aquasec/trivy:0.77.0` with `teampulse-trivy-db-cache`: archives full JSON/table audit reports and fails the build on any **fixable `CRITICAL` or `HIGH` CVE or embedded secret**. | Containerized Trivy |
 | **7. Publish & Verify Immutable ECR Images** | Runs **only** when `PUBLISH_TO_ECR=true`, `CHANGE_ID` is empty, and branch is `main`/`origin/main`. Validates AWS account & `TeamPulseJenkinsECRRole`, checks tag non-existence on both repos, pushes via isolated `DOCKER_CONFIG`, verifies digests, and writes `reports/ecr-publish-manifest.json`. | Trusted `main` + `withCredentials` |
+| **8. Deploy to EC2** | Runs **only** when both `PUBLISH_TO_ECR=true` and `DEPLOY_TO_EC2=true` on trusted `main`, after verifying `reports/ecr-publish-manifest.json`. Uses Jenkins `sshagent` (`teampulse-ec2-ssh`) with strict host key checking to stage [`compose.prod.yaml`](../compose.prod.yaml) and run [`scripts/deploy_ec2.sh`](../scripts/deploy_ec2.sh) on EC2. | EC2 `54.252.71.213` via SSH |
 
 ### Build Controls
 - **`PUBLISH_TO_ECR` boolean parameter:** Disabled (`false`) by default so routine commits, verification builds, and manual test runs never push images to ECR unless explicitly enabled.
+- **`DEPLOY_TO_EC2` boolean parameter:** Disabled (`false`) by default and requires `PUBLISH_TO_ECR=true` so only verified immutable ECR images from trusted `main` builds can deploy to EC2.
 - **`disableConcurrentBuilds()` & `timeout(time: 45, unit: 'MINUTES')`:** Prevents concurrent workspace/push races and provides enough time for cold initial base pulls and Trivy DB downloads.
 
 ---
@@ -64,8 +66,44 @@ Because `Jenkinsfile` lives in a public GitHub repository (`https://github.com/S
 ## 5. Manual Jenkins Setup & Safe Cleanup
 
 ### Required Jenkins Plugins & Tools
-- Pipeline / Declarative Pipeline plugins, Git plugin, JUnit plugin (`junit`), Credentials Binding plugin (`withCredentials`), Timestamper (`timestamps()`).
+- Pipeline / Declarative Pipeline plugins, Git plugin, JUnit plugin (`junit`), Credentials Binding plugin (`withCredentials`), SSH Agent plugin (`sshagent`), Timestamper (`timestamps()`).
 - Verify `jenkins` user (`uid=113`) remains in the `docker` group (`973`) and `aws` CLI (`/usr/local/bin/aws`) is on `$PATH`.
+- Pre-populate EC2 host key `54.252.71.213` into `/var/lib/jenkins/.ssh/known_hosts` and configure Jenkins SSH Username with private key credential `teampulse-ec2-ssh` (username `ubuntu`). Strict host key verification (`StrictHostKeyChecking=yes`) is enforced.
+
+### Local vs. Production Compose Environments
+
+| Aspect | Local Development (`compose.yaml`) | EC2 Production (`compose.prod.yaml`) |
+|---|---|---|
+| **Compose Project Name** | `teampulse` | `teampulse-production` |
+| **Persistent Volume** | `teampulse_backend-data` | `teampulse-production_backend-data` |
+| **Runtime Env File** | `.env.docker` + exported host STS creds | `.env.production` + EC2 IAM role (`TeamPulseEC2Role`) |
+| **Image Selection** | Local `:1.1` builds | Immutable ECR `${IMAGE_TAG}` via EC2 `.env` |
+| **Exposed Ports** | Backend `127.0.0.1:8000:8000`, Frontend `127.0.0.1:3000:8080` | Backend internal `expose: ["8000"]`, Frontend `127.0.0.1:3000:8080` |
+| **Security & Limits** | `read_only`, `tmpfs`, `mem_limit`, `cpus`, `cap_drop: ALL`, `no-new-privileges:true` | Matches existing EC2 `compose.yaml` (`cap_drop: ALL`, `no-new-privileges:true`) |
+
+### First vs. Subsequent Automated EC2 Deployments (`scripts/deploy_ec2.sh`)
+- **First automated deployment:** EC2 initially runs from `/home/ubuntu/teampulse-production/compose.yaml`. `scripts/deploy_ec2.sh` acquires `.deploy.lock` (`flock`), detects `compose.yaml` as the active configuration, reads the currently running `IMAGE_TAG`, backs up `compose.yaml` and `.env`, verifies `TeamPulseEC2Role` (`075521919275`), pulls both new ECR images, validates `compose.prod.yaml` via `docker compose -p teampulse-production ... config`, installs `compose.prod.yaml` without deleting the original `compose.yaml`, and updates only `ECR_REGISTRY` and `IMAGE_TAG` in `.env` (preserving `.env.production` verified by SHA-256).
+- **Subsequent automated deployments:** Detect `compose.prod.yaml` as active, back up both `compose.prod.yaml` and `.env`, validate the updated `compose.prod.yaml`, pull immutable images, recreate `backend` and `frontend` under project `teampulse-production` (reusing `teampulse-production_backend-data`), and record `.previous_image_tag` / `.deployed_image_tag`.
+
+### Health Verification Endpoints
+- **Backend & Frontend Container Health:** Bounded wait for `backend` (`running:healthy` via Dockerfile `HEALTHCHECK` on `http://127.0.0.1:8000/health`) and `frontend` (`running:healthy` via `http://127.0.0.1:8080/nginx-health`).
+- **Local EC2 Proxy Verification (`127.0.0.1:3000`):**
+  - `GET /nginx-health` -> HTTP `200` (`ok`)
+  - `GET /` -> HTTP `200` containing `TeamPulse`
+  - `GET /health` -> HTTP `200` JSON containing `"status":"ok"`
+  - `GET /api/v1/auth/me` -> HTTP `401` (`Authentication required.`), proving live Nginx-to-FastAPI `/api/` routing (cannot be satisfied by an SPA fallback `200`).
+- **Public HTTPS Verification (`https://teampulse.duckdns.org`, strict TLS):**
+  - `GET /` -> HTTP `200` (`TeamPulse`)
+  - `GET /api/v1/auth/me` -> HTTP `401` (`Authentication required.`), verifying public HTTPS -> host reverse proxy -> frontend -> backend API without assuming host Nginx routes `/health`.
+
+### Automatic Rollback & Manual Recovery
+- If validation after mutating state, container health, local proxy checks, or public HTTPS checks fail, `scripts/deploy_ec2.sh` restores `.env` and the previous active Compose file (removing the newly introduced `compose.prod.yaml` and falling back to `compose.yaml` on a failed first automated deployment), recreates containers under `-p teampulse-production`, verifies `/nginx-health` and `/api/v1/auth/me` (`401`), and still exits non-zero so Jenkins marks Stage 8 **FAILED**.
+- **Scope limitation:** Image rollback restores containers and Compose configuration only; it does not revert DynamoDB writes or incompatible schema changes made after startup.
+- **Manual recovery if automatic rollback fails:**
+  1. SSH into `ubuntu@54.252.71.213` and inspect `/home/ubuntu/teampulse-production`: check `.previous_image_tag`, `.env`, `compose.yaml` / `compose.prod.yaml`, and container logs (`docker compose -p teampulse-production logs --tail=100`).
+  2. Set `IMAGE_TAG=<last-known-good-tag>` in `/home/ubuntu/teampulse-production/.env` (never modify `.env.production` or remove `teampulse-production_backend-data`).
+  3. Re-authenticate ECR if needed via EC2 IAM role (`aws ecr get-login-password --region ap-southeast-2 | docker login --username AWS --password-stdin 075521919275.dkr.ecr.ap-southeast-2.amazonaws.com`) and run `docker compose -p teampulse-production -f <compose.yaml|compose.prod.yaml> up -d`.
+  4. Re-verify `curl -i http://127.0.0.1:3000/api/v1/auth/me` and `curl -i https://teampulse.duckdns.org/api/v1/auth/me` return HTTP `401`.
 
 ### Jenkins Job Configuration (`Pipeline script from SCM`)
 1. **New Item:** Create a **Pipeline** job named `teampulse-ci` (disable automatic GitHub triggers for now).

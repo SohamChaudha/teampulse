@@ -1,0 +1,40 @@
+name: teampulse-production
+
+services:
+  backend:
+    image: ${ECR_REGISTRY:-075521919275.dkr.ecr.ap-southeast-2.amazonaws.com}/teampulse-backend:${IMAGE_TAG:?IMAGE_TAG is required}
+    env_file:
+      - .env.production
+    restart: unless-stopped
+    expose:
+      - "8000"
+    volumes:
+      - backend-data:/app/backend/data
+    networks:
+      - teampulse-network
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+  frontend:
+    image: ${ECR_REGISTRY:-075521919275.dkr.ecr.ap-southeast-2.amazonaws.com}/teampulse-frontend:${IMAGE_TAG:?IMAGE_TAG is required}
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3000:8080"
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      - teampulse-network
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+networks:
+  teampulse-network:
+    driver: bridge
+
+volumes:
+  backend-data:
