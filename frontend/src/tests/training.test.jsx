@@ -16,6 +16,7 @@ describe('TrainingPage', () => {
     vi.spyOn(authApi, 'getCurrentUser').mockResolvedValue(mockUsers.coach);
     vi.spyOn(teamsApi, 'listTeams').mockResolvedValue([mockTeam]);
     vi.spyOn(trainingApi, 'listTrainingSessions').mockResolvedValue(mockSessions);
+    vi.spyOn(trainingApi, 'listTrainingPlans').mockResolvedValue([]);
     vi.spyOn(playersApi, 'listTeamPlayers').mockResolvedValue(mockPlayers);
     vi.spyOn(trainingApi, 'getSessionAttendance').mockResolvedValue(mockAttendance);
     const markSpy = vi.spyOn(trainingApi, 'markSessionAttendance').mockResolvedValue([]);
@@ -39,8 +40,10 @@ describe('TrainingPage', () => {
     await user.click(editBtn);
     await user.click(screen.getByRole('button', { name: /save session/i }));
     await waitFor(() => expect(updateSpy).toHaveBeenCalled());
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 
-    await user.selectOptions(screen.getByLabelText(/attendance for rohan verma/i), 'absent');
+    const attendanceSelect = await screen.findByLabelText(/attendance for rohan verma/i);
+    await user.selectOptions(attendanceSelect, 'absent');
     await user.click(screen.getByRole('button', { name: /save attendance/i }));
 
     await waitFor(() =>
