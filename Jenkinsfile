@@ -181,7 +181,8 @@ pipeline {
                         test "$(id -un)" = "teampulse"
                         python -c "import fastapi, uvicorn, pydantic, boto3, awscrt, jwt, pwdlib, google.adk, google.genai, httpx"
                         echo "BACKEND_IMAGE_SMOKE_OK"
-
+                    '
+                    
                     docker run --rm --entrypoint "" "${CI_FRONTEND_IMAGE}" sh -c '
                         set -eu
                         test "$(id -un)" = "nginx"
