@@ -13,7 +13,7 @@ TeamPulse is a full-stack, AI-powered team management application built for cric
 - **AI Agent**: Google ADK + Gemini
 - **Cloud Database**: AWS DynamoDB
 - **Containerization & Registry**: Docker + Amazon ECR *(Phase 8)*
-- **CI/CD**: Jenkins *(Phase 9)*
+- **CI/CD**: Jenkins (`Jenkinsfile` -> [docs/ci-cd-jenkins.md](./docs/ci-cd-jenkins.md))
 - **Cloud Hosting**: AWS EC2 *(Phase 10)*
 - **Version Control**: GitHub (`https://github.com/SohamChaudha/teampulse.git`)
 
@@ -30,7 +30,9 @@ Teampulse/
 │   ├── architecture.md         # System architecture, auth cookies/CSRF, ADK flow
 │   ├── database-design.md      # 8-table DynamoDB schema + local SQLite v1-v3 migrations
 │   ├── api-specification.md    # REST API endpoints & RBAC matrix
-│   └── ai-agent-guide.md       # Google ADK agent, tool contracts & confirmation guide
+│   ├── ai-agent-guide.md       # Google ADK agent, tool contracts & confirmation guide
+│   └── ci-cd-jenkins.md        # Jenkins Declarative CI/CD & immutable ECR publishing guide
+├── Jenkinsfile                 # Production Jenkins CI pipeline (offline tests, Trivy gate, ECR)
 ├── backend/
 │   ├── requirements.txt        # Pinned Python 3.12 dependencies
 │   ├── app/
