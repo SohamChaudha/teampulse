@@ -85,7 +85,7 @@ function classifyHttpError(status, payload, path) {
     });
   }
 
-  if (status === 501 || status === 405 || status === 503) {
+  if (status === 501 || status === 405) {
     return new ApiError({
       kind: ERROR_KINDS.ENDPOINT_UNAVAILABLE,
       status,

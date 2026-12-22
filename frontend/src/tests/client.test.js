@@ -89,7 +89,7 @@ describe('apiRequest client', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  it('classifies unavailable endpoint, missing resource 404, 403 forbidden, and network/server errors', async () => {
+  it('classifies unavailable endpoint, missing resource 404, 403 forbidden, 503 service unavailable, and network/server errors', async () => {
     vi.stubGlobal(
       'fetch',
       vi
@@ -98,6 +98,7 @@ describe('apiRequest client', () => {
         .mockResolvedValueOnce(jsonResponse(501, { detail: 'Not Implemented' }))
         .mockResolvedValueOnce(jsonResponse(404, { detail: 'Player not found' }))
         .mockResolvedValueOnce(jsonResponse(403, { detail: 'Forbidden' }))
+        .mockResolvedValueOnce(jsonResponse(503, { detail: 'AI assistant could not complete the request at this time.' }))
         .mockRejectedValueOnce(new TypeError('Failed to fetch')),
     );
 
@@ -112,6 +113,13 @@ describe('apiRequest client', () => {
     });
     await expect(apiRequest('/api/v1/teams/t1/players', { method: 'POST', body: {} })).rejects.toMatchObject({
       kind: ERROR_KINDS.FORBIDDEN,
+    });
+    await expect(
+      apiRequest('/api/v1/ai/conversations/conv-1/messages', { method: 'POST', body: { content: 'Hi' } }),
+    ).rejects.toMatchObject({
+      kind: ERROR_KINDS.NETWORK_OR_SERVER,
+      status: 503,
+      message: 'AI assistant could not complete the request at this time.',
     });
     await expect(apiRequest('/health')).rejects.toMatchObject({
       kind: ERROR_KINDS.NETWORK_OR_SERVER,
